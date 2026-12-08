@@ -1,0 +1,11 @@
+{% extends 'base.html' %}
+{% block content %}
+<h1>Check an app before installing</h1>
+<form class="card scan" data-endpoint="/api/casual/scan" data-result="/casual/results/">
+  <label>APK file <input type="file" name="file" accept=".apk" required></label>
+  <button type="submit">Scan</button>
+  <p class="message" role="alert"></p>
+  <progress hidden></progress>
+  <p><small>The file is analysed on this computer and deleted after the scan.</small></p>
+</form>
+{% endblock %}

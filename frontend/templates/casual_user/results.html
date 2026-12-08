@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% import 'macros.html' as ui %}
+{% block content %}
+<h1>Result</h1>
+{% if job.status in ['queued','running'] %}{{ ui.progress(job) }}
+{% elif not report %}{{ ui.failed(job) }}
+{% else %}
+  <section class="card verdict {{ report.risk_classification|lower|replace(' ','-') }}">
+    <h2>{{ report.risk_classification }}</h2>
+    <p class="score">Risk score: {{ report.risk_score }} / 100</p>
+    <p>{{ report.casual.headline }}</p>
+    <p><strong>What to do:</strong> {{ report.casual.recommendation }}</p>
+    <p><small>{{ report.casual.score_explanation }}</small></p>
+  </section>
+  {{ ui.app_info(report) }}
+  <h2>What was found</h2>
+  {% for item in report.casual.concerns %}
+    <section class="card"><h3>{{ item.title }}</h3>
+      <p><b>{{ item.importance }}</b> (confidence: {{ item.confidence }})</p><p>{{ item.explanation }}</p>
+      <details><summary>Show evidence</summary><ul>{% for e in item.evidence %}<li><code>{{ e }}</code></li>{% endfor %}</ul></details>
+    </section>
+  {% else %}<p class="card">No warning signs above the informational level were found.</p>{% endfor %}
+  {% if report.casual.notes %}
+  <details class="card"><summary>Other observations</summary>
+    <ul>{% for n in report.casual.notes %}<li><b>{{ n.title }}</b> - {{ n.explanation }}</li>{% endfor %}</ul></details>
+  {% endif %}
+  <section class="card"><h2>What this check could not do</h2>
+    <ul>{% for line in report.limitations + report.errors %}<li>{{ line }}</li>{% endfor %}</ul></section>
+{% endif %}
+{% endblock %}

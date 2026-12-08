@@ -1,0 +1,9 @@
+# Versions marked "verified" were used to run the test suite (Python 3.13).
+# The others could NOT be installed in the build environment: verify them locally.
+androguard==4.1.4        # NOT executed; method calls checked against its v4.1.4 source
+flask>=3.1,<3.2          # verified with 3.1.3
+requests>=2.32,<3        # verified with 2.34.2
+cryptography>=46.0.6     # verified with 50.0.1
+lxml>=5,<7               # installed 6.1.3 (used by Androguard)
+pyelftools>=0.31,<0.33   # not verified
+yara-python>=4.5,<5      # not verified

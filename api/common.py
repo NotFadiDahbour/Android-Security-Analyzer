@@ -1,0 +1,50 @@
+"""Helpers shared by the route modules."""
+from __future__ import annotations
+
+from flask import current_app, jsonify, request, session
+
+from api.error_handlers import ApiError
+from api.jobs import SCAN_ID, QueueFullError
+from backend.core.exceptions import InvalidAPKError
+
+MAX_REMEMBERED = 20
+
+
+def manager():
+    return current_app.extensions["jobs"]
+
+
+def require_client_header() -> None:
+    """CSRF protection: another website cannot add this header without CORS approval."""
+    if request.headers.get("X-Requested-With") != "apkscan":
+        raise ApiError(403, "csrf", "Send the header 'X-Requested-With: apkscan'")
+
+
+def submit(mode: str = "malware"):
+    require_client_header()
+    upload = request.files.get("file")
+    if upload is None or not upload.filename:
+        raise ApiError(400, "missing_file", "Upload an APK in the multipart field 'file'")
+    if not upload.filename.lower().endswith(".apk"):
+        raise ApiError(400, "invalid_extension", "Only .apk files are accepted")
+    try:
+        scan_id, token = manager().submit(upload, mode)
+    except InvalidAPKError as exc:
+        raise ApiError(400, "invalid_apk", str(exc)) from exc
+    except QueueFullError as exc:
+        raise ApiError(429, "queue_full", str(exc)) from exc
+    remembered = dict(session.get("scans", {}))
+    remembered[scan_id] = token
+    session["scans"] = dict(list(remembered.items())[-MAX_REMEMBERED:])
+    return jsonify(success=True, data={
+        "scan_id": scan_id, "access_token": token, "mode": mode,
+        "status_url": f"/api/scans/{scan_id}/status", "report_url": f"/api/scans/{scan_id}/report"}), 202
+
+
+def authorised_job(scan_id: str) -> dict:
+    """404 for unknown and for someone else's scan, so existence is not revealed."""
+    token = request.headers.get("X-Scan-Token") or session.get("scans", {}).get(scan_id, "")
+    job = manager().get(scan_id, token) if SCAN_ID.match(scan_id) else None
+    if job is None:
+        raise ApiError(404, "not_found", "Scan not found")
+    return job
