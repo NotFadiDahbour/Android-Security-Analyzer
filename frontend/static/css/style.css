@@ -23,3 +23,25 @@ code, dd, li, summary { overflow-wrap:anywhere; }
 .verdict.high-risk { border-left-color:#b3261e; }
 .score { font-size:1.3rem; font-weight:700; }
 @media (max-width:520px) { dl { grid-template-columns:1fr; } }
+
+.scanner-choices { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+.scanner-choices .card { min-height:10rem; margin:0; padding:1.4rem; }
+.scanner-choices h2 { margin:0 0 .5rem; }
+.scanner-choices p { margin:0; }
+.choice:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.choice-disabled { background:#edf0f3; color:#4b5563; }
+.owasp-category summary, .owasp-check summary { cursor:pointer; }
+.category-counts { display:flex; flex-wrap:wrap; gap:.4rem; margin:.5rem 0 0; }
+.check-status { display:inline-block; }
+.check-status.finding { background:#fbe6e5; color:#8a2019; }
+.check-status.needs_review { background:#fff0cc; color:#6d4700; }
+.check-status.passed { background:#e1f3e6; color:#205c31; }
+.check-status.not_assessed { background:#e5e8ec; color:#364152; }
+.owasp-check { margin-top:1rem; padding-top:1rem; border-top:1px solid var(--line); }
+.owasp-check h3, .static-finding h4 { margin:0 0 .5rem; }
+.static-finding { margin-top:.75rem; padding:1rem; background:var(--bg); border-radius:6px; }
+.static-finding dl { grid-template-columns:10rem minmax(0, 1fr); margin-bottom:0; }
+.evidence-list { margin:0; padding-inline-start:1.25rem; }
+@media (max-width:580px) {
+  .scanner-choices, .static-finding dl { grid-template-columns:1fr; }
+}

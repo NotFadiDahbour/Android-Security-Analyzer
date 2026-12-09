@@ -1,8 +1,9 @@
 {% macro progress(job) %}
 <section class="card" data-poll="/api/scans/{{ job.scan_id }}/status">
   <h2>Scan in progress</h2>
-  <progress max="100" value="{{ job.progress }}"></progress>
+  <progress aria-label="Scan progress" max="100" value="{{ job.progress }}"></progress>
   <p class="stage">{{ job.stage }}</p>
+  <p class="message poll-error" role="status" hidden></p>
 </section>
 {% endmacro %}
 

@@ -13,7 +13,7 @@ from backend.core.exceptions import AnalysisError, AnalysisTimeoutError, Invalid
 from backend.utils.logger import configure_logging
 
 
-def _child(channel, apk_path, settings, scan_id: str, display_name: str) -> None:
+def _child(channel, apk_path, settings, scan_id: str, display_name: str, mode: str = "malware") -> None:
     configure_logging(settings.log_level)
     try:
         if settings.analysis_memory_mb:
@@ -27,7 +27,10 @@ def _child(channel, apk_path, settings, scan_id: str, display_name: str) -> None
         def progress(percent, stage):
             channel.put(("progress", percent, stage))
 
-        from backend.casual_user import scanner
+        if mode == "vuln":
+            from backend.vuln_scanner import scanner
+        else:
+            from backend.casual_user import scanner
         result = scanner.scan(apk_path, settings, scan_id, display_name, progress)
         channel.put(("result", result.to_dict()))
     except InvalidAPKError as exc:
@@ -38,10 +41,11 @@ def _child(channel, apk_path, settings, scan_id: str, display_name: str) -> None
         channel.put(("error", f"{type(exc).__name__}: {exc}"))
 
 
-def run_isolated(apk_path, settings, scan_id: str, display_name: str, progress=None) -> dict:
+def run_isolated(apk_path, settings, scan_id: str, display_name: str, progress=None,
+                 mode: str = "malware") -> dict:
     mp = multiprocessing.get_context("spawn")
     channel = mp.Queue()
-    process = mp.Process(target=_child, args=(channel, apk_path, settings, scan_id, display_name))
+    process = mp.Process(target=_child, args=(channel, apk_path, settings, scan_id, display_name, mode))
     process.start()
     deadline = time.monotonic() + settings.analysis_timeout
     try:

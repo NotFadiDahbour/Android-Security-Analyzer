@@ -1,0 +1,432 @@
+{
+  "version": "1.0",
+  "standard": "OWASP Mobile Top 10 (2024) + OWASP MASTG (Android)",
+  "categories": [
+    {
+      "id": "M1",
+      "owasp_id": "M1:2024",
+      "name": "Improper Credential Usage"
+    },
+    {
+      "id": "M2",
+      "owasp_id": "M2:2024",
+      "name": "Inadequate Supply Chain Security"
+    },
+    {
+      "id": "M3",
+      "owasp_id": "M3:2024",
+      "name": "Insecure Authentication/Authorization"
+    },
+    {
+      "id": "M4",
+      "owasp_id": "M4:2024",
+      "name": "Insufficient Input/Output Validation"
+    },
+    {
+      "id": "M5",
+      "owasp_id": "M5:2024",
+      "name": "Insecure Communication"
+    },
+    {
+      "id": "M6",
+      "owasp_id": "M6:2024",
+      "name": "Inadequate Privacy Controls"
+    },
+    {
+      "id": "M7",
+      "owasp_id": "M7:2024",
+      "name": "Insufficient Binary Protections"
+    },
+    {
+      "id": "M8",
+      "owasp_id": "M8:2024",
+      "name": "Security Misconfiguration"
+    },
+    {
+      "id": "M9",
+      "owasp_id": "M9:2024",
+      "name": "Insecure Data Storage"
+    },
+    {
+      "id": "M10",
+      "owasp_id": "M10:2024",
+      "name": "Insufficient Cryptography"
+    }
+  ],
+  "rules": [
+    {
+      "id": "VULN-M1-HARDCODED-SECRETS",
+      "title": "Hardcoded Secrets or Credentials in APK",
+      "description": "Checks DEX strings, resources, manifest attributes, and text assets for hardcoded API keys, private keys, tokens, and credentials.",
+      "severity": "High",
+      "confidence": "High",
+      "evidence_required": "Redacted matching credential, token, or private key pattern and APK location.",
+      "references": [
+        "https://mas.owasp.org/MASTG/tests/android/MASVS-STORAGE/MASTG-TEST-0212/",
+        "https://mas.owasp.org/MASTG/tests/android/MASVS-CRYPTO/MASTG-TEST-0214/"
+      ],
+      "owasp_category": "M1:2024",
+      "mastg_test_id": "MASTG-TEST-0212",
+      "cwe_id": "CWE-798",
+      "suggested_fix": "Remove hardcoded secrets from the APK. Fetch short-lived credentials from a backend after authentication, or store runtime-provisioned secrets in Android Keystore / EncryptedSharedPreferences.",
+      "assessment_mode": "automated"
+    },
+    {
+      "id": "VULN-M1-RUNTIME-CREDENTIALS",
+      "title": "Runtime Credential Handling & KeyStore Hardware Backing",
+      "description": "Verifies whether runtime authentication tokens and credentials are protected by hardware-backed Android KeyStore and cleared from memory.",
+      "severity": "Informational",
+      "confidence": "Low",
+      "evidence_required": "Dynamic inspection of KeyStore state, memory, and device sandbox.",
+      "references": [
+        "https://mas.owasp.org/MASTG/tests/android/MASVS-STORAGE/MASTG-TEST-0001/",
+        "https://mas.owasp.org/MASTG/tests/android/MASVS-AUTH/MASTG-TEST-0012/"
+      ],
+      "owasp_category": "M1:2024",
+      "mastg_test_id": "MASTG-TEST-0001",
+      "suggested_fix": "Verify on a test device that credentials are bound to StrongBox/TEE Android KeyStore and never persisted in plaintext.",
+      "assessment_mode": "manual_runtime",
+      "not_assessed_reason": "Requires runtime/device inspection (Android KeyStore backing and live memory/sandbox verification) which is out of scope for static APK analysis."
+    },
+    {
+      "id": "VULN-M2-SIGNING-HYGIENE",
+      "title": "APK Signing Certificate & Signature Scheme Hygiene",
+      "description": "Checks whether the APK is signed with a debug certificate or lacks modern APK Signature Scheme v2/v3.",
+      "severity": "High",
+      "confidence": "High",
+      "evidence_required": "Signing certificate subject/issuer or signature scheme list from APK signing block.",
+      "references": [
+        "https://developer.android.com/studio/publish/app-signing"
+      ],
+      "owasp_category": "M2:2024",
+      "mastg_test_id": "MASTG-TEST-0039",
+      "cwe_id": "CWE-295",
+      "suggested_fix": "Sign release builds exclusively with a dedicated release keystore and enable APK Signature Scheme v2/v3.",
+      "assessment_mode": "automated"
+    },
+    {
+      "id": "VULN-M2-SUPPLY-CHAIN-SBOM",
+      "title": "Third-Party SDK Vulnerability & Dependency Provenance",
+      "description": "Evaluates third-party libraries and native dependencies against known CVEs and build provenance.",
+      "severity": "Informational",
+      "confidence": "Low",
+      "evidence_required": "Gradle/SBOM dependency resolution and vulnerability database lookup.",
+      "references": [
+        "https://mas.owasp.org/MASTG/tests/android/MASVS-CRYPTO/MASTG-TEST-0023/"
+      ],
+      "owasp_category": "M2:2024",
+      "mastg_test_id": "MASTG-TEST-0023",
+      "suggested_fix": "Maintain an SBOM of Android/native dependencies and audit bundled SDKs against current CVE feeds.",
+      "assessment_mode": "manual_runtime",
+      "not_assessed_reason": "Requires external dependency/SBOM resolution and vulnerability feed lookup not performed during offline static APK scanning."
+    },
+    {
+      "id": "VULN-M3-EXPORTED-COMPONENTS",
+      "title": "Exported Components Without Permissions or Insecure Intent Exposure",
+      "description": "Identifies exported activities, services, broadcast receivers, and content providers lacking strong permission enforcement.",
+      "severity": "High",
+      "confidence": "High",
+      "evidence_required": "Exported non-launcher component metadata, missing permission attributes, or weak custom protectionLevel.",
+      "references": [
+        "https://mas.owasp.org/MASTG/tests/android/MASVS-PLATFORM/MASTG-TEST-0026/"
+      ],
+      "owasp_category": "M3:2024",
+      "mastg_test_id": "MASTG-TEST-0026",
+      "cwe_id": "CWE-926",
+      "suggested_fix": "Set android:exported=\"false\" on internal components, or enforce signature-level android:permission (and readPermission/writePermission for providers) and validate incoming Intent data.",
+      "assessment_mode": "automated"
+    },
+    {
+      "id": "VULN-M3-SERVER-AUTHZ",
+      "title": "Server-Side Session & Authorization Enforcement",
+      "description": "Verifies backend authorization checks, session expiration, and biometric CryptoObject binding.",
+      "severity": "Informational",
+      "confidence": "Low",
+      "evidence_required": "Server-side API testing and dynamic biometric hook verification.",
+      "references": [
+        "https://mas.owasp.org/MASTG/tests/android/MASVS-AUTH/MASTG-TEST-0012/"
+      ],
+      "owasp_category": "M3:2024",
+      "mastg_test_id": "MASTG-TEST-0012",
+      "suggested_fix": "Test backend endpoints for broken object/function level authorization and ensure biometric prompts bind to a KeyStore CryptoObject.",
+      "assessment_mode": "manual_runtime",
+      "not_assessed_reason": "Requires server-side API testing and dynamic instrumentation to verify authorization and biometric CryptoObject enforcement."
+    },
+    {
+      "id": "VULN-M4-INSECURE-WEBVIEW",
+      "title": "Insecure WebView Configuration",
+      "description": "Detects WebViews enabling JavaScript alongside file/universal file URL access or JavaScript-to-Java bridges.",
+      "severity": "High",
+      "confidence": "High",
+      "evidence_required": "DEX call sites configuring WebSettings (JavaScript, file/universal access) or WebView.addJavascriptInterface.",
+      "references": [
+        "https://mas.owasp.org/MASTG/tests/android/MASVS-PLATFORM/MASTG-TEST-0031/",
+        "https://mas.owasp.org/MASTG/tests/android/MASVS-PLATFORM/MASTG-TEST-0033/",
+        "https://mas.owasp.org/MASTG/tests/android/MASVS-PLATFORM/MASTG-TEST-0250/"
+      ],
+      "owasp_category": "M4:2024",
+      "mastg_test_id": "MASTG-TEST-0031",
+      "cwe_id": "CWE-749",
+      "suggested_fix": "Disable setAllowFileAccess, setAllowFileAccessFromFileURLs, and setAllowUniversalAccessFromFileURLs; disable JavaScript when not required; avoid addJavascriptInterface on untrusted origins and restrict allowed URL schemes/hosts.",
+      "assessment_mode": "automated"
+    },
+    {
+      "id": "VULN-M4-DYNAMIC-INPUT-VALIDATION",
+      "title": "Dynamic Input Sanitization (Deep Links, Intents, SQLite)",
+      "description": "Verifies sanitization of untrusted Intent extras, deep-link parameters, and SQLite query inputs across control/data flows.",
+      "severity": "Informational",
+      "confidence": "Low",
+      "evidence_required": "Inter-procedural taint analysis or dynamic fuzzing.",
+      "references": [
+        "https://mas.owasp.org/MASTG/tests/android/MASVS-PLATFORM/MASTG-TEST-0026/"
+      ],
+      "owasp_category": "M4:2024",
+      "mastg_test_id": "MASTG-TEST-0026",
+      "suggested_fix": "Perform manual code review and dynamic Intent/deep-link fuzzing to verify parameterized queries and strict URI validation.",
+      "assessment_mode": "manual_runtime",
+      "not_assessed_reason": "Requires inter-procedural data-flow/taint analysis or dynamic input fuzzing beyond intra-method static checks."
+    },
+    {
+      "id": "VULN-M5-CLEARTEXT-TRAFFIC",
+      "title": "Cleartext Network Traffic Allowed by Effective Configuration",
+      "description": "Evaluates AndroidManifest.xml usesCleartextTraffic, targetSdkVersion defaults, and network_security_config XML to determine whether cleartext HTTP traffic is permitted.",
+      "severity": "High",
+      "confidence": "High",
+      "evidence_required": "Effective manifest usesCleartextTraffic setting, targetSdkVersion, and network_security_config base-config/domain-config attributes.",
+      "references": [
+        "https://mas.owasp.org/MASTG/tests/android/MASVS-NETWORK/MASTG-TEST-0235/"
+      ],
+      "owasp_category": "M5:2024",
+      "mastg_test_id": "MASTG-TEST-0235",
+      "cwe_id": "CWE-319",
+      "suggested_fix": "Set android:usesCleartextTraffic=\"false\" in AndroidManifest.xml and enforce <base-config cleartextTrafficPermitted=\"false\"/> in network_security_config.xml; migrate all endpoints to HTTPS.",
+      "assessment_mode": "automated"
+    },
+    {
+      "id": "VULN-M5-TLS-VALIDATION",
+      "title": "Insecure TLS Certificate, TrustManager, or Hostname Verification",
+      "description": "Checks DEX bytecode and network_security_config for SslErrorHandler.proceed(), ALLOW_ALL_HOSTNAME_VERIFIER, custom TrustManagers, or trusting user-installed CA certificates.",
+      "severity": "High",
+      "confidence": "High",
+      "evidence_required": "DEX API calls bypassing TLS checks or network_security_config trusting user certificates.",
+      "references": [
+        "https://mas.owasp.org/MASTG/tests/android/MASVS-NETWORK/MASTG-TEST-0021/"
+      ],
+      "owasp_category": "M5:2024",
+      "mastg_test_id": "MASTG-TEST-0021",
+      "cwe_id": "CWE-295",
+      "suggested_fix": "Remove SslErrorHandler.proceed() and permissive HostnameVerifier/TrustManager implementations; rely on the platform default TLS validation and remove user-CA trust anchors from release builds.",
+      "assessment_mode": "automated"
+    },
+    {
+      "id": "VULN-M5-RUNTIME-NETWORK",
+      "title": "Runtime Network Interception & Certificate Pinning Verification",
+      "description": "Tests live network connections using an intercepting proxy to verify TLS enforcement and certificate pinning.",
+      "severity": "Informational",
+      "confidence": "Low",
+      "evidence_required": "Dynamic proxy traffic capture on a device or emulator.",
+      "references": [
+        "https://mas.owasp.org/MASTG/tests/android/MASVS-NETWORK/MASTG-TEST-0236/"
+      ],
+      "owasp_category": "M5:2024",
+      "mastg_test_id": "MASTG-TEST-0236",
+      "suggested_fix": "Run the app behind an intercepting proxy to confirm all traffic uses TLS and certificate pinning rejects untrusted certificates.",
+      "assessment_mode": "manual_runtime",
+      "not_assessed_reason": "Requires runtime execution and network traffic interception (MITM proxy) not performed in static analysis."
+    },
+    {
+      "id": "VULN-M6-INSECURE-LOGGING",
+      "title": "Sensitive Data Exposure via System Logs",
+      "description": "Checks DEX bytecode for android.util.Log calls referencing potentially sensitive terms such as passwords, tokens, or keys.",
+      "severity": "Medium",
+      "confidence": "Medium",
+      "evidence_required": "android.util.Log call sites in application classes with sensitive keywords.",
+      "references": [
+        "https://mas.owasp.org/MASTG/tests/android/MASVS-STORAGE/MASTG-TEST-0003/"
+      ],
+      "owasp_category": "M6:2024",
+      "mastg_test_id": "MASTG-TEST-0003",
+      "cwe_id": "CWE-532",
+      "suggested_fix": "Strip debug/verbose logging in release builds (e.g., via ProGuard/R8 rules) and never log tokens, credentials, or PII.",
+      "assessment_mode": "automated"
+    },
+    {
+      "id": "VULN-M6-PRIVACY-CONSENT",
+      "title": "Runtime PII Collection & Privacy Consent Flows",
+      "description": "Verifies user consent prompts, clipboard exposure, and actual PII transmission against privacy disclosures.",
+      "severity": "Informational",
+      "confidence": "Low",
+      "evidence_required": "Dynamic UI/network observation and privacy policy review.",
+      "references": [
+        "https://mas.owasp.org/MASTG/tests/android/MASVS-STORAGE/MASTG-TEST-0003/"
+      ],
+      "owasp_category": "M6:2024",
+      "mastg_test_id": "MASTG-TEST-0003",
+      "suggested_fix": "Perform runtime privacy testing to verify PII collection matches user consent and privacy disclosures.",
+      "assessment_mode": "manual_runtime",
+      "not_assessed_reason": "Requires runtime UI inspection and privacy policy verification not available in static APK analysis."
+    },
+    {
+      "id": "VULN-M7-DEBUGGABLE",
+      "title": "Application Debuggable Flag Enabled (android:debuggable=\"true\")",
+      "description": "Checks AndroidManifest.xml to determine if android:debuggable=\"true\" is enabled on a release-intended APK.",
+      "severity": "High",
+      "confidence": "High",
+      "evidence_required": "Manifest application android:debuggable attribute and release/debug build context.",
+      "references": [
+        "https://mas.owasp.org/MASTG/tests/android/MASVS-RESILIENCE/MASTG-TEST-0039/"
+      ],
+      "owasp_category": "M7:2024",
+      "mastg_test_id": "MASTG-TEST-0039",
+      "cwe_id": "CWE-489",
+      "suggested_fix": "Set android:debuggable=\"false\" (or omit it in release Gradle buildTypes) before publishing the APK.",
+      "assessment_mode": "automated"
+    },
+    {
+      "id": "VULN-M7-RUNTIME-RESILIENCE",
+      "title": "Runtime Anti-Tampering, Root Detection & Obfuscation Resilience",
+      "description": "Assesses effectiveness of root/emulator detection, integrity checks, and anti-debugging at runtime.",
+      "severity": "Informational",
+      "confidence": "Low",
+      "evidence_required": "Dynamic instrumentation testing (Frida/debugger attach) on device.",
+      "references": [
+        "https://mas.owasp.org/MASTG/tests/android/MASVS-RESILIENCE/MASTG-TEST-0039/"
+      ],
+      "owasp_category": "M7:2024",
+      "mastg_test_id": "MASTG-TEST-0039",
+      "suggested_fix": "Verify anti-tampering and debugger defenses dynamically on a rooted/instrumented test device.",
+      "assessment_mode": "manual_runtime",
+      "not_assessed_reason": "Requires dynamic instrumentation and reverse-engineering verification on a device."
+    },
+    {
+      "id": "VULN-M8-ALLOW-BACKUP",
+      "title": "Application Backup Enabled (android:allowBackup=\"true\")",
+      "description": "Checks AndroidManifest.xml for allowBackup enabled without exclusion rules (fullBackupContent / dataExtractionRules).",
+      "severity": "Medium",
+      "confidence": "High",
+      "evidence_required": "Effective android:allowBackup value and backup exclusion configuration attributes.",
+      "references": [
+        "https://mas.owasp.org/MASTG/tests/android/MASVS-STORAGE/MASTG-TEST-0216/",
+        "https://mas.owasp.org/MASTG/tests/android/MASVS-STORAGE/MASTG-TEST-0262/"
+      ],
+      "owasp_category": "M8:2024",
+      "mastg_test_id": "MASTG-TEST-0216",
+      "cwe_id": "CWE-921",
+      "suggested_fix": "Set android:allowBackup=\"false\" in AndroidManifest.xml, or explicitly exclude sensitive files/preferences using android:fullBackupContent and android:dataExtractionRules.",
+      "assessment_mode": "automated"
+    },
+    {
+      "id": "VULN-M8-WEBVIEW-DEBUGGING",
+      "title": "WebView Remote Debugging Enabled",
+      "description": "Checks DEX bytecode for WebView.setWebContentsDebuggingEnabled(true).",
+      "severity": "Medium",
+      "confidence": "High",
+      "evidence_required": "Call site to android.webkit.WebView.setWebContentsDebuggingEnabled with a truthy argument.",
+      "references": [
+        "https://mas.owasp.org/MASTG/tests/android/MASVS-CODE/MASTG-TEST-0227/"
+      ],
+      "owasp_category": "M8:2024",
+      "mastg_test_id": "MASTG-TEST-0227",
+      "cwe_id": "CWE-489",
+      "suggested_fix": "Remove WebView.setWebContentsDebuggingEnabled(true) from release builds or guard it with BuildConfig.DEBUG.",
+      "assessment_mode": "automated"
+    },
+    {
+      "id": "VULN-M9-INSECURE-STORAGE",
+      "title": "World-Readable/Writable Storage Modes & Legacy External Storage",
+      "description": "Checks DEX calls for MODE_WORLD_READABLE/MODE_WORLD_WRITEABLE in openFileOutput/getSharedPreferences and manifest requestLegacyExternalStorage.",
+      "severity": "High",
+      "confidence": "High",
+      "evidence_required": "DEX calls passing world-readable/writable mode constants or insecure manifest storage attributes.",
+      "references": [
+        "https://mas.owasp.org/MASTG/tests/android/MASVS-STORAGE/MASTG-TEST-0001/"
+      ],
+      "owasp_category": "M9:2024",
+      "mastg_test_id": "MASTG-TEST-0001",
+      "cwe_id": "CWE-732",
+      "suggested_fix": "Always use Context.MODE_PRIVATE (0) for app files/SharedPreferences, prefer EncryptedSharedPreferences/EncryptedFile for sensitive data, and use scoped storage instead of legacy external storage.",
+      "assessment_mode": "automated"
+    },
+    {
+      "id": "VULN-M9-RUNTIME-SANDBOX",
+      "title": "Runtime Local Sandbox Files, SQLite Databases & Keyboard Cache",
+      "description": "Inspects app sandbox files, SQLite databases, and UI input caching at runtime for unencrypted sensitive data.",
+      "severity": "Informational",
+      "confidence": "Low",
+      "evidence_required": "Device/emulator filesystem inspection after exercising app flows.",
+      "references": [
+        "https://mas.owasp.org/MASTG/tests/android/MASVS-STORAGE/MASTG-TEST-0001/"
+      ],
+      "owasp_category": "M9:2024",
+      "mastg_test_id": "MASTG-TEST-0001",
+      "suggested_fix": "Exercise the app on a test device and inspect /data/data/<package> for plaintext sensitive data.",
+      "assessment_mode": "manual_runtime",
+      "not_assessed_reason": "Requires runtime execution and device sandbox filesystem inspection."
+    },
+    {
+      "id": "VULN-M10-WEAK-CIPHER",
+      "title": "Weak Symmetric Cipher Algorithms or Modes (ECB, DES, RC4)",
+      "description": "Checks Cipher.getInstance transformations in DEX bytecode for ECB mode (including bare 'AES'), broken ciphers (DES, 3DES, RC2, RC4, Blowfish), or unsafe RSA padding.",
+      "severity": "High",
+      "confidence": "High",
+      "evidence_required": "Cipher.getInstance call site with traced transformation string.",
+      "references": [
+        "https://mas.owasp.org/MASTG/tests/android/MASVS-CRYPTO/MASTG-TEST-0221/",
+        "https://mas.owasp.org/MASTG/tests/android/MASVS-CRYPTO/MASTG-TEST-0232/"
+      ],
+      "owasp_category": "M10:2024",
+      "mastg_test_id": "MASTG-TEST-0232",
+      "cwe_id": "CWE-327",
+      "suggested_fix": "Use authenticated encryption such as AES/GCM/NoPadding (or ChaCha20-Poly1305) with unique nonces/IVs instead of ECB or legacy ciphers.",
+      "assessment_mode": "automated"
+    },
+    {
+      "id": "VULN-M10-WEAK-HASH",
+      "title": "Weak Cryptographic Hash or MAC Algorithms (MD5, SHA-1)",
+      "description": "Checks MessageDigest, Mac, and SecretKeyFactory calls in DEX bytecode for deprecated hash/MAC algorithms such as MD5, MD4, MD2, and SHA-1.",
+      "severity": "Medium",
+      "confidence": "High",
+      "evidence_required": "MessageDigest/Mac/SecretKeyFactory getInstance call site with weak algorithm argument.",
+      "references": [
+        "https://mas.owasp.org/MASTG/tests/android/MASVS-CRYPTO/MASTG-TEST-0221/"
+      ],
+      "owasp_category": "M10:2024",
+      "mastg_test_id": "MASTG-TEST-0221",
+      "cwe_id": "CWE-328",
+      "suggested_fix": "Replace MD5 and SHA-1 with SHA-256 or SHA-3 (and HMAC-SHA256 for MACs; Argon2id/PBKDF2-HMAC-SHA256 for password hashing).",
+      "assessment_mode": "automated"
+    },
+    {
+      "id": "VULN-M10-WEAK-PRNG",
+      "title": "Weak Pseudo-Random Number Generator (java.util.Random / Static Seed)",
+      "description": "Checks DEX bytecode for non-cryptographic java.util.Random usage or SecureRandom.setSeed with constant seeds.",
+      "severity": "Medium",
+      "confidence": "Medium",
+      "evidence_required": "Call site to java.util.Random or SecureRandom.setSeed in application code.",
+      "references": [
+        "https://mas.owasp.org/MASTG/tests/android/MASVS-CRYPTO/MASTG-TEST-0204/"
+      ],
+      "owasp_category": "M10:2024",
+      "mastg_test_id": "MASTG-TEST-0204",
+      "cwe_id": "CWE-338",
+      "suggested_fix": "Use java.security.SecureRandom without fixed/hardcoded seeds for cryptographic keys, IVs, tokens, or nonces.",
+      "assessment_mode": "automated"
+    },
+    {
+      "id": "VULN-M10-HARDCODED-CRYPTO-MATERIAL",
+      "title": "Hardcoded Cryptographic Keys or Static Initialization Vectors",
+      "description": "Checks SecretKeySpec and IvParameterSpec constructors in DEX bytecode for hardcoded key or IV literals.",
+      "severity": "High",
+      "confidence": "High",
+      "evidence_required": "SecretKeySpec or IvParameterSpec constructor call associated with constant string/byte material (redacted).",
+      "references": [
+        "https://mas.owasp.org/MASTG/tests/android/MASVS-CRYPTO/MASTG-TEST-0212/"
+      ],
+      "owasp_category": "M10:2024",
+      "mastg_test_id": "MASTG-TEST-0212",
+      "cwe_id": "CWE-321",
+      "suggested_fix": "Generate keys and IVs dynamically using SecureRandom or Android KeyStore; never hardcode symmetric keys or static IVs in DEX code.",
+      "assessment_mode": "automated"
+    }
+  ]
+}

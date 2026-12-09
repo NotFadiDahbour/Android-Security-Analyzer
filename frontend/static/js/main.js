@@ -5,36 +5,56 @@ document.querySelectorAll("form.scan").forEach((form) => {
     event.preventDefault();
     const button = form.querySelector("button");
     const message = form.querySelector(".message");
+    const progress = form.querySelector("progress");
     const endpoint = form.dataset.endpoint;
     const body = new FormData();
     body.append("file", form.querySelector("input[type=file]").files[0]);
     button.disabled = true;
-    form.querySelector("progress").hidden = false;
+    progress.hidden = false;
     message.textContent = "";
     try {
       const response = await fetch(endpoint, { method: "POST", body, headers: { "X-Requested-With": "apkscan" } });
-      const payload = await response.json();
-      if (!payload.success) { throw new Error(payload.error.message); }
-      window.location.assign(form.dataset.result + encodeURIComponent(payload.data.scan_id));
-    } catch (error) {
-      message.textContent = error.message || "Upload failed";
-      button.disabled = false;
-      form.querySelector("progress").hidden = true;
+      const payload = await response.json().catch(() => null);
+      if (response.ok && payload?.success && payload.data?.scan_id) {
+        window.location.assign(form.dataset.result + encodeURIComponent(payload.data.scan_id));
+        return;
+      }
+      message.textContent = payload?.error?.message || "The scanner could not accept the upload. Try again.";
+    } catch {
+      message.textContent = "The upload could not reach the scanner. Try again.";
     }
+    button.disabled = false;
+    progress.hidden = true;
   });
 });
 
 const poll = document.querySelector("[data-poll]");
 if (poll) {
-  const timer = setInterval(async () => {
-    const response = await fetch(poll.dataset.poll);
-    const payload = await response.json();
-    if (!payload.success || !["queued", "running"].includes(payload.data.status)) {
-      clearInterval(timer);
-      window.location.reload();
-      return;
+  const message = poll.querySelector(".poll-error");
+  async function updateProgress() {
+    try {
+      const response = await fetch(poll.dataset.poll);
+      if (response.status === 404) {
+        window.location.reload();
+        return;
+      }
+      const payload = await response.json();
+      if (!response.ok || !payload.success) {
+        throw new Error("Status unavailable");
+      }
+      if (!["queued", "running"].includes(payload.data.status)) {
+        window.location.reload();
+        return;
+      }
+      poll.querySelector("progress").value = payload.data.progress;
+      poll.querySelector(".stage").textContent = payload.data.stage;
+      message.hidden = true;
+      message.textContent = "";
+    } catch {
+      message.hidden = false;
+      message.textContent = "Scan status is temporarily unavailable. Retrying…";
     }
-    poll.querySelector("progress").value = payload.data.progress;
-    poll.querySelector(".stage").textContent = payload.data.stage;
-  }, 2000);
+    setTimeout(updateProgress, 2000);
+  }
+  setTimeout(updateProgress, 2000);
 }

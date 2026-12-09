@@ -18,7 +18,7 @@ from backend.core.apk_validator import validate_apk
 from backend.core.exceptions import ScannerError
 from backend.models.scan_result import utc_now
 from backend.reporting import json_exporter
-from backend.service import run_scan
+from backend.service import run_scan, run_vuln_scan
 from backend.utils.file_utils import remove_older_than, safe_display_name
 from backend.utils.logger import get_logger
 
@@ -35,9 +35,10 @@ def _digest(token: str) -> str:
 
 
 class JobManager:
-    def __init__(self, settings: Settings, runner=run_scan) -> None:
+    def __init__(self, settings: Settings, runner=run_scan, vuln_runner=None) -> None:
         self.settings = settings
         self.runner = runner
+        self.vuln_runner = vuln_runner
         self.pool = ThreadPoolExecutor(max_workers=settings.max_concurrent_scans, thread_name_prefix="scan")
         self.jobs: dict[str, dict] = {}
         self.lock = threading.Lock()
@@ -98,8 +99,12 @@ class JobManager:
     def _run(self, scan_id: str, path: Path, mode: str, name: str) -> None:
         self._update(scan_id, status="running", stage="starting")
         try:
-            report = self.runner(path, self.settings, scan_id=scan_id, display_name=name,
-                                 progress=lambda p, s: self._update(scan_id, progress=int(p), stage=str(s)))
+            if mode == "vuln":
+                target_runner = self.vuln_runner or (run_vuln_scan if self.runner is run_scan else self.runner)
+            else:
+                target_runner = self.runner
+            report = target_runner(path, self.settings, scan_id=scan_id, display_name=name,
+                                   progress=lambda p, s: self._update(scan_id, progress=int(p), stage=str(s)))
             report["scan_id"] = scan_id
             json_exporter.export(report, self.report_path(scan_id))
             self._update(scan_id, status=report["status"], progress=100, stage="finished")

@@ -1,0 +1,53 @@
+{
+  "version": "1.0",
+  "rules": [
+    {
+      "id": "VULN-M10-WEAK-CIPHER-ECB",
+      "title": "Symmetric Encryption Using ECB Mode",
+      "description": "Cipher.getInstance() is invoked with ECB mode or bare 'AES' (which defaults to AES/ECB/PKCS5Padding on Android), leaking plaintext patterns.",
+      "severity": "High",
+      "confidence": "High",
+      "evidence_required": "Cipher.getInstance call site with ECB or bare AES transformation.",
+      "references": [
+        "https://mas.owasp.org/MASTG/tests/android/MASVS-CRYPTO/MASTG-TEST-0232/"
+      ],
+      "owasp_category": "M10:2024",
+      "mastg_test_id": "MASTG-TEST-0232",
+      "cwe_id": "CWE-327",
+      "suggested_fix": "Replace ECB mode with authenticated encryption such as AES/GCM/NoPadding with a unique 12-byte random IV per encryption.",
+      "algorithms": ["AES", "DES", "DESEDE", "BLOWFISH"]
+    },
+    {
+      "id": "VULN-M10-WEAK-CIPHER-BROKEN",
+      "title": "Deprecated or Broken Cryptographic Cipher",
+      "description": "Cipher.getInstance() uses a broken or deprecated cipher algorithm (DES, 3DES/DESede, RC2, RC4, Blowfish) or unpadded RSA.",
+      "severity": "High",
+      "confidence": "High",
+      "evidence_required": "Cipher.getInstance call site with broken algorithm.",
+      "references": [
+        "https://mas.owasp.org/MASTG/tests/android/MASVS-CRYPTO/MASTG-TEST-0221/"
+      ],
+      "owasp_category": "M10:2024",
+      "mastg_test_id": "MASTG-TEST-0221",
+      "cwe_id": "CWE-327",
+      "suggested_fix": "Migrate from legacy ciphers to AES/GCM/NoPadding (or RSA/ECB/OAEPWithSHA-256AndMGF1Padding for asymmetric encryption).",
+      "algorithms": ["DES", "DESEDE", "3DES", "RC2", "RC4", "ARCFOUR", "BLOWFISH", "RSA/NONE/NOPADDING"]
+    },
+    {
+      "id": "VULN-M10-WEAK-HASH",
+      "title": "Weak Cryptographic Hash or MAC Algorithm (MD5/SHA-1)",
+      "description": "MessageDigest, Mac, or SecretKeyFactory uses MD2, MD4, MD5, or SHA-1, which are vulnerable to collision attacks.",
+      "severity": "Medium",
+      "confidence": "High",
+      "evidence_required": "MessageDigest/Mac/SecretKeyFactory call site with MD2/MD4/MD5/SHA-1.",
+      "references": [
+        "https://mas.owasp.org/MASTG/tests/android/MASVS-CRYPTO/MASTG-TEST-0221/"
+      ],
+      "owasp_category": "M10:2024",
+      "mastg_test_id": "MASTG-TEST-0221",
+      "cwe_id": "CWE-328",
+      "suggested_fix": "Use SHA-256/SHA-512 for hashing, HmacSHA256 for MACs, and Argon2id/PBKDF2WithHmacSHA256 for key derivation.",
+      "algorithms": ["MD2", "MD4", "MD5", "SHA-1", "SHA1", "HMACMD5", "HMACSHA1", "PBEWITHMD5ANDDES"]
+    }
+  ]
+}

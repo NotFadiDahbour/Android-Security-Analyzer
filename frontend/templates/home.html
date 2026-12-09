@@ -1,0 +1,14 @@
+{% extends 'base.html' %}
+{% block content %}
+<h1>Android APK Scanner</h1>
+<div class="grid scanner-choices">
+  <a class="card choice" href="{{ url_for('casual_upload') }}">
+    <h2>Malware Analysis</h2>
+    <p>Check an APK for signs of malware before installing it.</p>
+  </a>
+  <a class="card choice" href="{{ url_for('vuln_scanner') }}">
+    <h2>Vulnerability Scanner</h2>
+    <p>Check an APK for security weaknesses using the OWASP Mobile Top 10 (2024).</p>
+  </a>
+</div>
+{% endblock %}
