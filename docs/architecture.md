@@ -1,68 +1,25 @@
-# Architecture
+# How a malware scan works
 
-## Two tiers
-```mermaid
-flowchart TB
-  subgraph T1[Tier 1: Presentation]
-    UI[Jinja templates + main.js]
-  end
-  subgraph T2[Tier 2: Backend and analysis]
-    API[api/ blueprints and jobs] --> SVC[backend/service.py]
-    CLI[scripts/scan_apk.py] --> SVC
-    SVC --> ISO[isolation.py child process]
-    ISO --> CAS[casual_user/malware_check]
-    CAS --> CORE[core: ScanContext]
-    SVC --> REP[reporting]
-  end
-  UI -- HTTP/JSON --> API
-```
-`app.py` also renders the result pages from finished report files. It runs no detection logic.
-The API is a boundary inside the backend, not a third tier. No database or queue server is used.
+Start with [scan()](../backend/casual_user/scanner.py). It shows the steps in order, from opening the APK to returning a result.
 
-## Divide and conquer
-Each check is one module with one function, `analyze(context) -> list[Finding]`.
-`core/analyzer_runner.py` runs them independently: a crash marks that analyzer
-`failed`, a missing tool marks it `skipped`, and the others continue.
+1. **Validate the file.** [ScanContext](../backend/casual_user/core/scan_context.py) calls [validate_apk()](../backend/core/apk_validator.py) when the scanner asks for the archive. Invalid files stop here.
+2. **Read metadata.** [apk_parser.py](../backend/core/apk_parser.py) collects the app name, permissions, hashes and signing details. If reading the manifest fails, the report keeps the available file details and records the error.
+3. **Run the checks.** [malware_scanner.py](../backend/casual_user/malware_check/malware_scanner.py) lists the checks in order. They share one context. It remembers parsed data and errors so each check can reuse the same work.
+4. **Score the findings.** [risk_calculator.py](../backend/casual_user/malware_check/risk_calculator.py) groups related findings and computes the score and verdict. [ScanResult](../backend/casual_user/scan_result.py) counts completed, skipped and failed checks.
+5. **Build the report.** [run_scan()](../backend/service.py) turns the result into a dictionary and adds the [plain-language summary](../backend/reporting/casual_report.py).
 
-## Shared core
-`ScanContext` builds each artefact once and caches it (failures too).
-Only `apk_loader`, `dex_parser`, `string_extractor` and `scan_context` deal with
-Androguard objects. `dex_parser` converts them into a plain `CodeIndex`, so analyzers
-can be tested with synthetic data.
+Malware checks run in the calling process. Their parsers and result model live under `backend/casual_user/` because the two modes need different fields. Both modes use shared APK validation, hashes and file metadata. The malware results page loads its own CSS and uses the status endpoint to wait for each new stage.
 
-## Dependency direction
-`config, models, utils` <- `core` <- `casual_user` <- `service, reporting` <- `api, scripts`.
+For a worked example, see [How to read an analyzer](malware_detection.md#how-to-read-an-analyzer).
 
-## Scan lifecycle
-```mermaid
-sequenceDiagram
-  participant U as Browser/CLI
-  participant J as Jobs (web only)
-  participant S as service.run_scan
-  participant E as Engine
-  U->>J: upload
-  J->>J: size check, store under random name, validate
-  J-->>U: 202 scan id + access token
-  J->>S: background thread
-  S->>E: child process with time and memory limits
-  E->>E: validate, hash, parse, analyzers
-  E-->>S: ScanResult
-  S-->>J: report dict
-  J->>J: write JSON, delete upload
-  U->>J: poll status, fetch report
-```
+## Where to start for each interface
 
-## Data model
-`APKInfo`, `Finding` (structured evidence, verification status, `group` for scoring),
-`AnalyzerStatus`, `ScanResult` (`completed`, `incomplete`, `failed`), schema version 1.0.
+| Task | File | What it does |
+|---|---|---|
+| Scan from the terminal | [scripts/scan_apk.py](../scripts/scan_apk.py) | Calls `run_scan()`, prints the result and optionally saves JSON. |
+| Submit a file in the browser | [api/casual_routes.py](../api/casual_routes.py) | Accepts an upload and checks access to the status and report. |
+| Follow a background scan | [api/jobs.py](../api/jobs.py) | Stores and validates the upload, calls `run_scan()` in a thread, saves JSON and deletes the upload. |
+| Display a result | [results.html](../frontend/templates/casual_user/results.html) | Shows progress, a failure message or the report that [app.py](../app.py) loads. |
+| Evaluate labelled APKs | [eval_apks.py](../eval_apks.py) | Calls `scan()` directly and compares each verdict with its folder label. |
 
-## Supporting files
-| File | Reason |
-|---|---|
-| `core/analyzer_runner.py`, `rule_loader.py`, `scan_session.py` | Run analyzers independently, load rules, shared scan start/finish |
-| `core/elf_reader.py` | ELF parser for the native-library check |
-| `backend/service.py`, `isolation.py` | One entry point for CLI and API; bounded child process |
-| `api/jobs.py`, `common.py` | Background jobs, access control |
-| `rules/malware/yara_rules.yar` | YARA support |
-| `templates/macros.html`, `error.html` | Reused markup and error page |
-| `pytest.ini`, `tests/conftest.py` | Test setup |
+The web server keeps job status in memory. Run a single server process. See the [API reference](api_documentation.md) for request formats and access tokens.

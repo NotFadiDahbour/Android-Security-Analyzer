@@ -42,6 +42,7 @@ class JobManager:
         self.pool = ThreadPoolExecutor(max_workers=settings.max_concurrent_scans, thread_name_prefix="scan")
         self.jobs: dict[str, dict] = {}
         self.lock = threading.Lock()
+        self.malware_changed = threading.Condition(self.lock)
         settings.ensure_directories()
         self.cleanup()
 
@@ -64,6 +65,9 @@ class JobManager:
     def report_path(self, scan_id: str) -> Path:
         if not SCAN_ID.match(scan_id):
             raise ValueError("bad scan id")
+        # Malware reports are kept outside the directory with automatic expiry.
+        if self.jobs.get(scan_id, {}).get("mode") == "malware":
+            return self.settings.storage_dir / "malware_reports" / f"{scan_id}.json"
         return self.settings.reports_dir / f"{scan_id}.json"
 
     def submit(self, upload, mode: str) -> tuple[str, str]:
@@ -76,27 +80,39 @@ class JobManager:
             if pending >= self.settings.max_queued_scans:
                 raise QueueFullError("Too many scans in progress; try again later")
             self.jobs[scan_id] = {"scan_id": scan_id, "mode": mode, "status": "queued", "progress": 0,
-                                  "stage": "queued", "error": "", "created_at": utc_now(),
-                                  "token": _digest(token)}
+                                  "stage": "queued", "error": "", "token": _digest(token)}
+            if mode != "malware":
+                self.jobs[scan_id]["created_at"] = utc_now()
         try:
             with open(path, "xb") as stream:
                 upload.save(stream)
             path.chmod(0o600)
             validate_apk(path, self.settings)
+            self.pool.submit(self._run, scan_id, path, mode, safe_display_name(upload.filename or ""))
         except BaseException:
             path.unlink(missing_ok=True)
             with self.lock:
                 del self.jobs[scan_id]
             raise
-        self.pool.submit(self._run, scan_id, path, mode, safe_display_name(upload.filename or ""))
         return scan_id, token
 
     def _update(self, scan_id: str, **changes) -> None:
         with self.lock:
             if scan_id in self.jobs:
                 self.jobs[scan_id].update(changes)
+                if self.jobs[scan_id]["mode"] == "malware":
+                    self.malware_changed.notify_all()
 
     def _run(self, scan_id: str, path: Path, mode: str, name: str) -> None:
+        def finish(**changes):
+            # A waiting malware client can read the result as soon as it is notified.
+            if mode == "malware":
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError:
+                    log.exception("Could not delete upload for scan %s", scan_id)
+            self._update(scan_id, **changes)
+
         self._update(scan_id, status="running", stage="starting")
         try:
             if mode == "vuln":
@@ -107,21 +123,25 @@ class JobManager:
                                    progress=lambda p, s: self._update(scan_id, progress=int(p), stage=str(s)))
             report["scan_id"] = scan_id
             json_exporter.export(report, self.report_path(scan_id))
-            self._update(scan_id, status=report["status"], progress=100, stage="finished")
+            finish(status=report["status"], progress=100, stage="finished")
         except ScannerError as exc:
-            self._update(scan_id, status="failed", stage="failed", error=str(exc)[:300])
+            finish(status="failed", stage="failed", error=str(exc)[:300])
         except Exception:
             log.exception("Scan %s crashed", scan_id)
-            self._update(scan_id, status="failed", stage="failed", error="Internal analysis error")
+            finish(status="failed", stage="failed", error="Internal analysis error")
         finally:
-            path.unlink(missing_ok=True)
+            if mode != "malware":
+                path.unlink(missing_ok=True)
 
-    def get(self, scan_id: str, token: str) -> dict | None:
+    def get(self, scan_id: str, token: str, after: str | None = None) -> dict | None:
         """Return the public job state only to the holder of its token."""
         with self.lock:
             job = self.jobs.get(scan_id)
             if job is None or not token or not hmac.compare_digest(job["token"], _digest(token)):
                 return None
+            if job["mode"] == "malware":
+                while job["status"] in ("queued", "running") and job["stage"] == after:
+                    self.malware_changed.wait()
             return {k: v for k, v in job.items() if k != "token"}
 
     def shutdown(self) -> None:

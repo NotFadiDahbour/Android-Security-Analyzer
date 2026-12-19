@@ -59,7 +59,6 @@ class Settings:
 
     reputation_enabled: bool = False
     virustotal_api_key: str = field(default="", repr=False)
-    reputation_timeout: int = 15
 
     retention_hours: int = 24
     max_concurrent_scans: int = 2
@@ -108,7 +107,6 @@ def load_settings() -> Settings:
         high_risk_threshold=_int("APKSCAN_HIGH_RISK_THRESHOLD", d.high_risk_threshold, 1),
         reputation_enabled=_bool("APKSCAN_REPUTATION_ENABLED"),
         virustotal_api_key=_str("APKSCAN_VIRUSTOTAL_API_KEY"),
-        reputation_timeout=_int("APKSCAN_REPUTATION_TIMEOUT", d.reputation_timeout, 1),
         retention_hours=_int("APKSCAN_RETENTION_HOURS", d.retention_hours, 1),
         max_concurrent_scans=_int("APKSCAN_MAX_CONCURRENT", d.max_concurrent_scans, 1),
         max_queued_scans=_int("APKSCAN_MAX_QUEUED", d.max_queued_scans, 1),

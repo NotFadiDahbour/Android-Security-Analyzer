@@ -1,120 +1,79 @@
-"""Standalone evaluation script for the casual-user static malware scanner."""
-from __future__ import annotations
-
+"""Compare scan verdicts with the labels given by the safe/ and malware/ folders."""
 import logging
-import sys
-from pathlib import Path
-
-PROJECT_ROOT = Path(__file__).resolve().parent
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
 
 from backend.casual_user.scanner import scan
-from backend.config.settings import load_settings
+from backend.config.settings import PROJECT_ROOT, load_settings
 from backend.models.severity import RiskClassification
 
 
-def _silence_logging() -> None:
-    logger = logging.getLogger("apkscan")
-    logger.handlers.clear()
-    logger.addHandler(logging.NullHandler())
-    logger.propagate = False
-
-
 def _clean_text(text: str, max_len: int = 120) -> str:
-    single_line = " ".join(str(text).split())
-    if len(single_line) > max_len:
-        return single_line[: max_len - 3] + "..."
-    return single_line
+    line = " ".join(text.split())
+    return line if len(line) <= max_len else line[:max_len - 3] + "..."
 
 
 def _top_features(result) -> str:
     if result.risk_breakdown:
-        parts = [
-            f"{item['title']} (+{round(item['points'] * item['weight'], 1)})"
-            for item in result.risk_breakdown[:3]
-        ]
-        return _clean_text(", ".join(parts))
-    if result.findings:
-        titles = [f.title for f in result.findings[:3]]
-        return _clean_text(", ".join(titles))
-    return "no triggered features"
+        parts = []
+        for item in result.risk_breakdown[:3]:
+            points = round(item["points"] * item["weight"], 1)
+            parts.append(f"{item['title']} (+{points})")
+    else:
+        parts = [finding.title for finding in result.findings[:3]]
+    return _clean_text(", ".join(parts) or "no triggered features")
 
 
 def _error_detail(result) -> str:
-    details: list[str] = []
-    if result.errors:
-        details.extend(result.errors)
-    if result.warnings:
-        details.extend(result.warnings)
-    incomplete = [
-        f"{a.name}:{a.status}({a.detail})" if a.detail else f"{a.name}:{a.status}"
-        for a in result.analyzers
-        if a.status != "completed" and not (a.status == "skipped" and not a.critical)
-    ]
-    if incomplete:
-        details.extend(incomplete)
+    details = result.errors + result.warnings
+    for check in result.analyzers:
+        if check.status == "completed" or (check.status == "skipped" and not check.critical):
+            continue
+        reason = f"({check.detail})" if check.detail else ""
+        details.append(f"{check.name}:{check.status}{reason}")
     return _clean_text("; ".join(details) if details else "inconclusive/failed")
 
 
+def evaluate(result, label: str) -> tuple[str, str]:
+    """Return the count to increment and a description for errors or incorrect predictions."""
+    verdict = result.risk_classification
+    score = "-" if result.risk_score is None else result.risk_score
+    if result.status == "failed" or verdict in (None, RiskClassification.INCONCLUSIVE):
+        prediction = verdict.value if verdict else "Error"
+        return "Errors", f"{prediction} | {score} | {_error_detail(result)}"
+
+    flagged = verdict in (RiskClassification.SUSPICIOUS, RiskClassification.HIGH)
+    if label == "malware":
+        outcome = "TP" if flagged else "FN"
+    else:
+        outcome = "FP" if flagged else "TN"
+    if outcome in ("TP", "TN"):
+        return outcome, ""
+
+    prediction = "malware" if flagged else "safe"
+    return outcome, f"{prediction} ({verdict.value}) | {score} | {_top_features(result)}"
+
+
 def main() -> int:
-    _silence_logging()
+    logger = logging.getLogger("apkscan")
+    logger.handlers = [logging.NullHandler()]
+    logger.propagate = False
     settings = load_settings()
-
     counts = {"TP": 0, "TN": 0, "FP": 0, "FN": 0, "Errors": 0}
-    notable: list[str] = []
+    notable = []
 
-    datasets = (
-        ("safe", PROJECT_ROOT / "safe"),
-        ("malware", PROJECT_ROOT / "malware"),
-    )
-
-    for true_label, folder in datasets:
-        if not folder.is_dir():
-            continue
-        apk_files = sorted(
-            p for p in folder.rglob("*") if p.is_file() and p.suffix.lower() == ".apk"
-        )
-        for apk_path in apk_files:
-            rel_name = str(apk_path.relative_to(folder))
+    for label in ("safe", "malware"):
+        folder = PROJECT_ROOT / label
+        files = (p for p in folder.rglob("*") if p.is_file() and p.suffix.lower() == ".apk")
+        for path in sorted(files):
             try:
-                result = scan(apk_path, settings)
-                verdict = result.risk_classification
-                score = "-" if result.risk_score is None else str(result.risk_score)
-
-                if result.status == "failed" or verdict in (None, RiskClassification.INCONCLUSIVE):
-                    counts["Errors"] += 1
-                    pred = verdict.value if verdict else "Error"
-                    notable.append(
-                        f"{rel_name} | {true_label} | {pred} | {score} | {_error_detail(result)}"
-                    )
-                elif verdict in (RiskClassification.SUSPICIOUS, RiskClassification.HIGH):
-                    pred = f"malware ({verdict.value})"
-                    if true_label == "malware":
-                        counts["TP"] += 1
-                    else:
-                        counts["FP"] += 1
-                        notable.append(
-                            f"{rel_name} | {true_label} | {pred} | {score} | {_top_features(result)}"
-                        )
-                else:  # RiskClassification.LOW
-                    pred = f"safe ({verdict.value})"
-                    if true_label == "safe":
-                        counts["TN"] += 1
-                    else:
-                        counts["FN"] += 1
-                        notable.append(
-                            f"{rel_name} | {true_label} | {pred} | {score} | {_top_features(result)}"
-                        )
+                outcome, detail = evaluate(scan(path, settings), label)
             except Exception as exc:
-                counts["Errors"] += 1
-                err = _clean_text(f"{type(exc).__name__}: {exc}")
-                notable.append(f"{rel_name} | {true_label} | Error | - | {err}")
+                error = _clean_text(f"{type(exc).__name__}: {exc}")
+                outcome, detail = "Errors", f"Error | - | {error}"
+            counts[outcome] += 1
+            if detail:
+                notable.append(f"{path.relative_to(folder)} | {label} | {detail}")
 
-    print(
-        f"TP: {counts['TP']}  TN: {counts['TN']}  "
-        f"FP: {counts['FP']}  FN: {counts['FN']}  Errors: {counts['Errors']}"
-    )
+    print("  ".join(f"{name}: {count}" for name, count in counts.items()))
     for line in notable:
         print(line)
     return 0

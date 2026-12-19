@@ -1,4 +1,4 @@
-# API
+# Malware scan API
 
 Base `http://127.0.0.1:5000`. JSON envelope: `{"success": true, "data": {...}}` or
 `{"success": false, "error": {"code": "...", "message": "..."}}`.
@@ -24,14 +24,20 @@ curl -H "X-Scan-Token: <secret>" http://127.0.0.1:5000/api/scans/<id>/status
 ```
 ```json
 {"success": true, "data": {"scan_id": "<id>", "mode": "malware", "status": "running",
- "progress": 40, "stage": "suspicious_api", "error": "", "created_at": "<ISO time>"}}
+ "progress": 40, "stage": "suspicious_api", "error": ""}}
 ```
-Status: `queued`, `running`, `completed`, `incomplete`, `failed`.
+The status can be `queued`, `running`, `completed`, `incomplete` or `failed`.
+
+The status endpoint returns the current state by default. To follow progress, pass the
+last stage you received, for example `?after=suspicious_api`. The server replies when
+the stage changes or the job finishes.
 
 The report endpoint returns the report object itself (not the envelope): `schema_version`,
-`report_type`, `scan_id`, `analysis_type`, `apk`, times, `status`, `severity_summary`,
+`report_type`, `scan_id`, `analysis_type`, `apk`, `status`, `severity_summary`,
 `findings`, `analyzers`, `errors`, `warnings`, `limitations`, `coverage`, `risk_*`, and
 `casual` (plain-language summary).
+
+The `casual` section contains readable explanations and confidence levels. The full technical records are in `findings`. The web server saves malware reports in `storage/malware_reports/` until you delete them.
 
 ## Access control
 The token (header, or the browser's signed session cookie) is required. Unknown and

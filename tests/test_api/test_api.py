@@ -1,6 +1,5 @@
 import io
 import threading
-import time
 
 import pytest
 
@@ -9,7 +8,7 @@ from app import create_app
 from backend.core.exceptions import AnalysisError
 from backend.models.apk_info import APKInfo
 from backend.models.finding import Finding
-from backend.models.scan_result import AnalyzerStatus, ScanResult
+from backend.casual_user.scan_result import AnalyzerStatus, ScanResult
 from backend.models.severity import Confidence, RiskClassification, Severity
 from backend.reporting import casual_report
 from tests.conftest import write_apk
@@ -18,7 +17,7 @@ HEADERS = {"X-Requested-With": "apkscan"}
 XSS = "<script>alert(1)</script>"
 
 
-def fake_report(path, settings, scan_id="", display_name="", progress=None):
+def fake_report(*_args, scan_id="", **_options):
     """Stands in for the engine so only the web layer is under test."""
     result = ScanResult(scan_id, "malware", APKInfo(app_name=XSS, sha256="0" * 64))
     result.findings = [Finding("T", XSS, "c", Severity.LOW, Confidence.LOW, XSS, analysis_type="malware",
@@ -45,12 +44,11 @@ def post(client, url, data, name="a.apk", headers=HEADERS):
 
 
 def wait(client, scan_id):
-    for _ in range(200):
-        data = client.get(f"/api/scans/{scan_id}/status").get_json()["data"]
-        if data["status"] not in ("queued", "running"):
-            return data
-        time.sleep(0.02)
-    raise AssertionError("scan did not finish")
+    url = f"/api/scans/{scan_id}/status"
+    data = client.get(url).get_json()["data"]
+    while data["status"] in ("queued", "running"):
+        data = client.get(url, query_string={"after": data["stage"]}).get_json()["data"]
+    return data
 
 
 def test_upload_status_report_and_cleanup(tmp_path, settings):
@@ -58,10 +56,19 @@ def test_upload_status_report_and_cleanup(tmp_path, settings):
     response = post(client, "/api/casual/scan", apk_bytes(tmp_path))
     assert response.status_code == 202
     scan_id = response.get_json()["data"]["scan_id"]
-    assert wait(client, scan_id)["status"] == "completed"
+    state = wait(client, scan_id)
+    assert state["status"] == "completed"
+    assert set(state) == {"scan_id", "mode", "status", "progress", "stage", "error"}
     report = client.get(f"/api/scans/{scan_id}/report?download=1")
-    assert report.get_json()["analysis_type"] == "malware"
+    data = report.get_json()
+    assert data["analysis_type"] == "malware"
+    assert data["analyzers"] == [{"name": "a", "status": "completed", "detail": "", "critical": False}]
+    assert set(data) == {"schema_version", "scan_id", "analysis_type", "apk", "status", "severity_summary",
+                         "findings", "analyzers", "errors", "warnings", "limitations", "coverage",
+                         "risk_score", "risk_classification", "risk_breakdown", "report_type", "casual"}
     assert "attachment" in report.headers["Content-Disposition"]
+    assert (settings.storage_dir / "malware_reports" / f"{scan_id}.json").is_file()
+    assert not list(settings.reports_dir.iterdir())
     assert not list(settings.uploads_dir.glob("*.apk"))
 
 
@@ -101,9 +108,9 @@ def test_backend_failure_is_reported_without_internals(tmp_path, settings):
         raise RuntimeError("/secret/path")
 
     def expected(*_a, **_k):
-        raise AnalysisError("timed out")
+        raise AnalysisError("invalid input")
 
-    for runner, message in ((broken, "Internal analysis error"), (expected, "timed out")):
+    for runner, message in ((broken, "Internal analysis error"), (expected, "invalid input")):
         client = make_app(settings, runner).test_client()
         scan_id = post(client, "/api/casual/scan", apk_bytes(tmp_path)).get_json()["data"]["scan_id"]
         state = wait(client, scan_id)
@@ -112,21 +119,28 @@ def test_backend_failure_is_reported_without_internals(tmp_path, settings):
         assert client.get(f"/casual/results/{scan_id}").status_code == 200
 
 
-def test_concurrent_scans_are_limited_and_isolated(tmp_path, settings):
+def test_concurrent_scans_respect_queue_limit_and_keep_reports_separate(tmp_path, settings):
     release = threading.Event()
 
     def slow(*args, **kwargs):
-        release.wait(5)
+        release.wait()
         return fake_report(*args, **kwargs)
 
     limited = settings.with_overrides(max_concurrent_scans=2, max_queued_scans=2)
     client = make_app(limited, slow).test_client()
     data = apk_bytes(tmp_path)
-    first, second = post(client, "/api/casual/scan", data), post(client, "/api/casual/scan", data)
-    assert post(client, "/api/casual/scan", data).status_code == 429
-    pending = first.get_json()["data"]
-    assert client.get(pending["report_url"]).status_code == 409
-    release.set()
+    try:
+        first = post(client, "/api/casual/scan", data)
+        second = post(client, "/api/casual/scan", data)
+        assert post(client, "/api/casual/scan", data).status_code == 429
+        pending = first.get_json()["data"]
+        assert client.get(pending["report_url"]).status_code == 409
+        status = client.get(pending["status_url"] + "?after=queued").get_json()["data"]
+        assert status["stage"] == "starting"
+        page = client.get(f"/casual/results/{pending['scan_id']}")
+        assert b'data-status-url=' in page.data
+    finally:
+        release.set()
     scan_ids = [r.get_json()["data"]["scan_id"] for r in (first, second)]
     assert len(set(scan_ids)) == 2
     for scan_id in scan_ids:
@@ -147,3 +161,37 @@ def test_pages_render_and_escape(tmp_path, settings):
     assert response.status_code == 200
     assert XSS.encode() not in response.data and b"&lt;script&gt;" in response.data
     assert "default-src 'self'" in response.headers["Content-Security-Policy"]
+
+
+def test_readable_findings_confidence_and_evidence(tmp_path, settings):
+    def sample_report(*_args, **_options):
+        result = ScanResult("sample", "malware")
+        result.findings = [
+            Finding("MAL-API-SMS-READ", "Reads SMS", "API", Severity.HIGH, Confidence.HIGH,
+                    "Technical description", evidence=[{"value": XSS, "location": "classes.dex"}]),
+            Finding("MAL-PAT-DECRYPT-LOADER-PARTIAL", "Partial match", "Pattern", Severity.LOW,
+                    Confidence.LOW, "missing behavior:dynamic_code_loading"),
+            Finding("MAL-PERM-SENSITIVE", "Permissions", "Permissions", Severity.INFORMATIONAL,
+                    Confidence.MEDIUM, "CAMERA", evidence=[{"value": "android.permission.CAMERA",
+                                                           "location": "AndroidManifest.xml"}]),
+        ]
+        result.analyzers = [AnalyzerStatus("example", "completed")]
+        result.finalise()
+        return casual_report.build(result.to_dict())
+
+    client = make_app(settings, sample_report).test_client()
+    job = post(client, "/api/casual/scan", apk_bytes(tmp_path)).get_json()["data"]
+    wait(client, job["scan_id"])
+    report = client.get(job["report_url"]).get_json()
+    assert report["findings"][0]["description"] == "Technical description"
+    assert "read text messages" in report["casual"]["concerns"][0]["title"]
+    assert "only some of the signs" in report["casual"]["concerns"][1]["explanation"]
+    assert "use your camera" in report["casual"]["notes"][0]["explanation"]
+
+    page = client.get(f"/casual/results/{job['scan_id']}").get_data(as_text=True)
+    for level in ("High", "Medium", "Low"):
+        assert f'confidence-{level.lower()}">{level} confidence' in page
+    assert "Technical description" not in page and "dynamic_code_loading" not in page
+    assert page.count("<summary>Show evidence</summary>") == 2
+    assert "android.permission.CAMERA (AndroidManifest.xml)" in page
+    assert XSS not in page and "&lt;script&gt;" in page

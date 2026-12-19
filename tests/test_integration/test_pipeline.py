@@ -1,4 +1,4 @@
-"""End-to-end flows through the real CLI, service and process isolation."""
+"""End-to-end flows through the CLI and scan service."""
 import json
 import os
 import subprocess
@@ -16,7 +16,7 @@ from tests.conftest import write_apk
 def cli(tmp_path, *args):
     env = dict(os.environ, APKSCAN_STORAGE_DIR=str(tmp_path / "store"))
     return subprocess.run([sys.executable, "-m", "scripts.scan_apk", *args], cwd=PROJECT_ROOT,
-                          capture_output=True, text=True, timeout=180, env=env)
+                          capture_output=True, text=True, env=env)
 
 
 def test_cli_rejects_missing_and_invalid_files(tmp_path):
@@ -24,7 +24,6 @@ def test_cli_rejects_missing_and_invalid_files(tmp_path):
     (tmp_path / "bad.apk").write_bytes(b"nope")
     result = cli(tmp_path, str(tmp_path / "bad.apk"))
     assert result.returncode == 3 and "Invalid APK" in result.stderr
-    assert cli(tmp_path, "x.apk", "--timeout", "0").returncode == 2
 
 
 def test_unparsable_apk_is_never_reported_as_clean(tmp_path):
@@ -38,11 +37,20 @@ def test_unparsable_apk_is_never_reported_as_clean(tmp_path):
     assert report["risk_classification"] == "Inconclusive"
 
 
-def test_timeout_is_enforced(tmp_path, settings):
-    from backend.core.exceptions import AnalysisTimeoutError
+def test_scan_preserves_metadata_and_reports_progress(tmp_path, settings):
+    apk = write_apk(tmp_path / "upload.apk")
+    updates = []
+    report = run_scan(apk, settings, scan_id="test-scan", display_name="original.apk",
+                      progress=lambda percent, stage: updates.append((percent, stage)))
 
-    with pytest.raises(AnalysisTimeoutError):
-        run_scan(write_apk(tmp_path / "junk.apk"), settings.with_overrides(analysis_timeout=0))
+    assert report["scan_id"] == "test-scan"
+    assert report["apk"]["file_name"] == "original.apk"
+    assert [a["name"] for a in report["analyzers"]] == [
+        "permissions", "suspicious_api", "behaviour_patterns", "yara",
+        "network_indicators", "obfuscation", "native_libraries", "reputation",
+    ]
+    assert updates[0] == (0, "permissions")
+    assert [stage for _, stage in updates] == [a["name"] for a in report["analyzers"]]
 
 
 def test_exit_codes():
@@ -54,7 +62,7 @@ def test_exit_codes():
     assert scan_apk.exit_code(dict(base, status="failed")) == 4
 
 
-def test_real_apk(tmp_path, settings):
+def test_real_apk(settings):
     """Set APKSCAN_TEST_APK to a legally obtained benign or training APK."""
     pytest.importorskip("androguard")
     path = os.environ.get("APKSCAN_TEST_APK")

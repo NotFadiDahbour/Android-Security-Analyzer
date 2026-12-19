@@ -41,10 +41,10 @@ def submit(mode: str = "malware"):
         "status_url": f"/api/scans/{scan_id}/status", "report_url": f"/api/scans/{scan_id}/report"}), 202
 
 
-def authorised_job(scan_id: str) -> dict:
+def authorised_job(scan_id: str, after=None) -> dict:
     """404 for unknown and for someone else's scan, so existence is not revealed."""
     token = request.headers.get("X-Scan-Token") or session.get("scans", {}).get(scan_id, "")
-    job = manager().get(scan_id, token) if SCAN_ID.match(scan_id) else None
+    job = manager().get(scan_id, token, after) if SCAN_ID.match(scan_id) else None
     if job is None:
         raise ApiError(404, "not_found", "Scan not found")
     return job
