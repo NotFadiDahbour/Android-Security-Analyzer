@@ -3,7 +3,7 @@
 ## Levels
 1. **Unit** (synthetic contexts): analyzer logic, with positive and negative cases.
 2. **API**: Flask test client, real job manager, stubbed engines.
-3. **Integration**: real CLI, service and child process with a structurally valid but junk APK.
+3. **Integration**: real CLI and scan service with a structurally valid but junk APK.
 4. **Real APK** (needs Androguard): `APKSCAN_TEST_APK=/path/app.apk python -m pytest tests/test_integration -rs`
 
 Mocked tests are not evidence that Androguard parsing or emulator integration works.
@@ -25,9 +25,8 @@ precision = TP/(TP+FP); recall = TP/(TP+FN); F1 = 2PR/(P+R)
 State how Suspicious and Inconclusive are counted, and report the
 Inconclusive rate separately.
 
-## Performance and coverage
-Time and peak memory: `/usr/bin/time -v python -m scripts.scan_apk app.apk`.
-Coverage: analyzers completed/skipped/failed from the report's `coverage`, and the DEX count.
+## Coverage
+Record the DEX count and the number of completed, skipped and failed checks from `coverage` in the report.
 
 ## Reproducibility
 Record scanner version, rule file versions, dependency versions (`pip freeze`), settings and APK hashes. No accuracy or benchmark figures are claimed by this project.

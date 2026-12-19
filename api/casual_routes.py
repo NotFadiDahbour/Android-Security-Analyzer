@@ -14,7 +14,7 @@ def casual_scan():
 
 @casual_api.get("/scans/<scan_id>/status")
 def scan_status(scan_id):
-    return jsonify(success=True, data=authorised_job(scan_id))
+    return jsonify(success=True, data=authorised_job(scan_id, request.args.get("after")))
 
 
 @casual_api.get("/scans/<scan_id>/report")
@@ -26,5 +26,8 @@ def scan_report(scan_id):
     if not path.is_file():
         raise ApiError(404, "no_report", job["error"] or "No report is available")
     download = request.args.get("download") == "1"
+    if job["mode"] == "malware":
+        return send_file(path.open("rb"), mimetype="application/json", as_attachment=download,
+                         download_name=f"apkscan-{scan_id}.json")
     return send_file(path.resolve(), mimetype="application/json", as_attachment=download,
                      download_name=f"apkscan-{scan_id}.json", max_age=0)

@@ -89,7 +89,6 @@ import re
 import yara
 
 from backend.core.rule_loader import load_json, load_rules
-from backend.casual_user.malware_check.signature_checker import load_database
 
 rules_dir = Path("backend/rules/malware")
 load_rules(rules_dir / "suspicious_apis.json", ("key",))
@@ -98,7 +97,6 @@ load_rules(rules_dir / "malware_patterns.json", ("all", "group"))
 indicators = load_json(rules_dir / "malicious_indicators.json")
 for item in indicators.get("url_patterns", []):
     re.compile(item["pattern"])
-load_database(rules_dir / "known_malware_hashes.json")
 yara.compile(filepath=str(rules_dir / "yara_rules.yar"))
 PYEOF
     echo "[run.sh] Verified JSON rules and compiled YARA rules (${YARA_RULES})."

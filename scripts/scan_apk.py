@@ -101,6 +101,8 @@ def main(argv: list[str] | None = None) -> int:
         settings = load_settings()
         changes = {}
         if args.timeout is not None:
+            if args.mode == "malware":
+                raise ConfigurationError("--timeout only applies to static analysis")
             if args.timeout < 1:
                 raise ConfigurationError("--timeout must be positive")
             changes["analysis_timeout"] = args.timeout

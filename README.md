@@ -1,31 +1,27 @@
-# Android APK Scanner: Casual User Check
+# Android APK Scanner
 
-A graduation project that analyses Android APK files. **This branch (`casual-user`) contains only the
-first implementation: the casual-user malware risk check.** The penetration-tester engines (static
-vulnerability analysis and dynamic analysis) live on `main` and are intentionally absent here.
+The project has two modes. This guide covers **Check an app**, the malware risk check.
+The separate static analysis mode is still available from the home page.
 
 The casual user uploads an APK and gets a plain-language answer to *"Should I install this app?"*:
 **Low Risk**, **Suspicious**, **High Risk** or **Inconclusive**, with the evidence behind it.
-
-> **Verification status:** read `docs/VERIFICATION_REPORT.md` first. Analysis of real APKs with
-> Androguard has **not** been executed yet; the logic is tested with synthetic inputs.
 
 Only analyse applications you are authorised to test. No result proves an app is safe.
 
 ## What it does
 - Shared core: bounded APK validation (zip-bomb / traversal limits), Androguard 4.1.4 loading (multidex), manifest, strings, certificates, ELF.
-- Nine independent malware checks: hash signatures, permissions, suspicious API behaviours, behaviour patterns, YARA, network indicators, obfuscation, native code, optional VirusTotal.
+- Eight malware checks cover permissions, suspicious API behaviours, behaviour patterns, YARA, network indicators, obfuscation, native code, and optional VirusTotal reputation.
 - Explainable, rule-based risk score (0 to 100) mapped to a verdict. No machine learning.
 - Three ways to use it: CLI, JSON API, and a small web interface.
 
 ## Architecture
-Two tiers: **presentation** (`frontend/`) and **backend** (`api/` boundary plus `backend/`). See `docs/architecture.md`.
+Start with [scan()](backend/casual_user/scanner.py) and the [scan walkthrough](docs/architecture.md).
 
 ```
-backend/   core, casual_user/malware_check, models, rules/malware, reporting, utils, config
+backend/   casual_user, core, models, rules, reporting, utils, config, vuln_scanner
 api/       Flask blueprint and background jobs
 frontend/  Jinja templates, CSS, JavaScript
-scripts/   scan_apk (CLI), update_rules (import hash/domain/IP lists)
+scripts/   scan_apk (CLI), update_rules (import domain and IP lists)
 tests/     unit, API and integration tests
 docs/      design, detection methods, testing, API, status reports
 storage/   runtime files
@@ -35,7 +31,16 @@ storage/   runtime files
 - Linux (primary), Python 3.10 to 3.14.
 - Optional: Android build-tools (`apksigner`) for signature verification.
 
-## Install
+## Quick start
+The launcher prepares the virtual environment and validates the rules before each command.
+
+```bash
+./run.sh test
+./run.sh scan application.apk -o report.json
+./run.sh web
+```
+
+## Manual installation
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
@@ -50,7 +55,7 @@ python -m scripts.scan_apk application.apk
 python -m scripts.scan_apk application.apk -o report.json
 python -m scripts.scan_apk --help
 ```
-Options: `--output`, `--json`, `--timeout`, `--reputation`, `--verbose`.
+Malware mode is the default. It supports `--output`, `--json`, `--reputation` and `--verbose`.
 Exit codes: 0 Low Risk, 1 Suspicious/High Risk, 2 usage/config, 3 invalid APK, 4 inconclusive/failed, 5 unexpected.
 
 ## Web interface
@@ -59,17 +64,20 @@ python app.py        # http://127.0.0.1:5000
 ```
 Local, single-user, single-process. There are no accounts: do not expose it to a network.
 
+Select **Check an app**. Under **What was found**, each card explains a possible effect on your phone. Confidence describes how certain the scanner is about that finding. Select **Show evidence** to see the supporting details.
+
 ## Rules and threat intelligence
-The malware hash, domain and IP lists are **empty on purpose**. Import data you obtained from a trusted source:
+The domain and IP lists start empty. Use the following commands to import data from a trusted source.
 ```bash
-python -m scripts.update_rules hashes hashes.csv --source "name and date of the feed"
+python -m scripts.update_rules domains domains.txt --source "feed name"
+python -m scripts.update_rules ips ips.txt --source "feed name"
 ```
 
 ## Security precautions
 - Treat every APK as hostile; analyse inside a dedicated VM where possible.
-- Parsing runs in a child process with time and memory limits. That is not a sandbox.
+- Malware scans run directly in the CLI or web server process. A scan can consume memory or keep a worker busy indefinitely.
 - VirusTotal (hash only) is off by default.
-- Reports can contain sensitive details. They are deleted after `APKSCAN_RETENTION_HOURS` when the server next cleans up.
+- The server deletes each upload when its scan finishes. Malware reports can contain sensitive details and remain in `storage/malware_reports` until you delete them. Check `storage/uploads` for leftover files if the server crashes.
 
 ## Troubleshooting
 | Symptom | Fix |
@@ -78,7 +86,6 @@ python -m scripts.update_rules hashes hashes.csv --source "name and date of the 
 | "Signature was not verified" | Add Android build-tools to `PATH` |
 | API returns 403 `csrf` | Send `X-Requested-With: apkscan` |
 | Error 400 in the browser | Use `127.0.0.1`/`localhost` or set `APKSCAN_TRUSTED_HOSTS` |
-| Timeout or memory error on big apps | Raise `APKSCAN_ANALYSIS_TIMEOUT` / `APKSCAN_ANALYSIS_MEMORY_MB` |
 
 ## Known limitations
 Static analysis only sees what is in the file; packed, downloaded, reflective and native behaviour is

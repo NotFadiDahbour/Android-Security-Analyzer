@@ -1,6 +1,8 @@
-# Module status and study guide (casual-user branch)
+# Malware scan study guide
 
-Legend: **T** logic exercised by tests here. **M** exercised only with mocks/fakes.
+The table records the original verification. See the [verification report](VERIFICATION_REPORT.md) for later checks.
+
+**T** logic exercised by tests here. **M** exercised only with mocks/fakes.
 **U** depends on a missing library or tool and has not run against it.
 
 | Module | Status | Notes |
@@ -10,10 +12,10 @@ Legend: **T** logic exercised by tests here. **M** exercised only with mocks/fak
 | core/dex_parser | M | Fake Androguard objects |
 | core/string_extractor (DEX, resources, manifest), apk_parser | U | |
 | core/certificate_extractor | T (description) / U (APK blocks, apksigner) | |
-| core/scan_context, analyzer_runner, rule_loader, scan_session, exceptions | T | |
+| core/scan_context, analyzer_runner, rule_loader, exceptions | T | |
 | core/elf_reader | U | pyelftools |
 | models, utils, config, reporting | T | |
-| malware: permission, signature, suspicious_api, network_indicator, behaviour patterns, obfuscation, risk_calculator, malware_scanner | T | Synthetic input |
+| malware: permission, suspicious_api, network_indicator, behaviour patterns, obfuscation, risk_calculator, malware_scanner | T | Synthetic input |
 | malware: native_library | T (rules) / U (parsing) | |
 | malware: YARA | U | |
 | malware: reputation | M | Fake responses |
@@ -21,20 +23,21 @@ Legend: **T** logic exercised by tests here. **M** exercised only with mocks/fak
 | api, app.py, frontend | T | |
 
 ## Scope limits
-- Malware hash, domain and IP databases are empty: no signature coverage until imported.
+- The domain and IP lists start empty. Import indicators to enable matches against those lists.
 - Rule sets are initial and small; score weights are not calibrated.
 - No third-party test APKs are bundled.
-- Penetration-tester features (static vulnerability analysis, dynamic analysis) are not part of this branch.
 
 ## Recommended study order
-1. `models/severity.py`, `finding.py`, `scan_result.py`
+Start with the [scan walkthrough](architecture.md) and then explore each part in more detail.
+
+1. `models/severity.py`, `models/finding.py`, `casual_user/scan_result.py`
 2. `config/settings.py`, `core/exceptions.py`
 3. `core/apk_validator.py`, `hash_calculator.py`
-4. `core/scan_context.py`, `apk_loader.py`, `manifest_parser.py`
-5. `core/dex_parser.py` (call index and argument recovery)
-6. `core/analyzer_runner.py`, `rule_loader.py`
+4. `casual_user/core/scan_context.py`, `apk_loader.py`, `manifest_parser.py`
+5. `casual_user/core/dex_parser.py` (call index and argument recovery)
+6. `casual_user/core/analyzer_runner.py`, `core/rule_loader.py`
 7. `casual_user/malware_check/`: `permission_checker.py`, `suspicious_api_checker.py`, `malware_pattern_checker.py`, then `risk_calculator.py`
-8. `casual_user/scanner.py`, `service.py`, `isolation.py`, `reporting/casual_report.py`, `scripts/scan_apk.py`
+8. `casual_user/scanner.py`, `service.py`, `reporting/casual_report.py`, `scripts/scan_apk.py`
 9. `api/`, `app.py`, `frontend/`
 
 ## Likely defence questions
