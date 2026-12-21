@@ -7,3 +7,9 @@ venv/
 storage/*/*
 !storage/*/.gitkeep
 *.apk
+
+# Local progress reports, notes and screenshots
+/AgySummary.md
+/Android_Security_Analyzer_Progress_Report.docx
+/Android_Security_Analyzer_Progress_Report.pdf
+/screenshots/

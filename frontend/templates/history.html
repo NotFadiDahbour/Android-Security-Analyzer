@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+{% block title %}Scan history · APK Scanner{% endblock %}
+{% block content %}
+<h1>Scan history</h1>
+<p>Previous checks from this browser, newest first. Open a saved report to see its findings and evidence.</p>
+
+<nav class="history-filters" aria-label="Filter scan history">
+  {% for value, label in [(none, 'All checks'), ('malware', 'Malware analysis'), ('vuln', 'Static analysis')] %}
+    <a href="{{ url_for('history', mode=value) }}"{% if mode == value %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+
+{% for scan in scans %}
+  <article class="card history-entry">
+    <div>
+      <small>{{ 'Malware analysis' if scan.mode == 'malware' else 'Static analysis' }} · {{ scan.day }}</small>
+      <h2>{{ scan.app_name or scan.package_name or scan.file_name }}</h2>
+      {% if scan.package_name and scan.app_name %}<small>{{ scan.package_name }}</small>{% endif %}
+      <p>
+        {% if scan.mode == 'malware' %}
+          <strong>{{ scan.risk_classification or 'Inconclusive' }}</strong>
+          {% if scan.risk_score is not none %} · {{ scan.risk_score }}/100{% endif %}
+        {% else %}
+          <strong>{{ scan.finding_count }} {{ 'finding' if scan.finding_count == 1 else 'findings' }}</strong>
+        {% endif %}
+        {% if scan.status != 'completed' %} · {{ scan.status|capitalize }} scan{% endif %}
+      </p>
+    </div>
+    {% if scan.available %}
+      {% set page = 'casual_results' if scan.mode == 'malware' else 'vuln_results' %}
+      <div class="history-links">
+        <a class="button" href="{{ url_for(page, scan_id=scan.scan_id) }}">Open report</a>
+        <a href="{{ url_for('casual_api.scan_report', scan_id=scan.scan_id, download=1) }}">Download JSON</a>
+      </div>
+    {% else %}
+      <small>Full report no longer available</small>
+    {% endif %}
+  </article>
+{% else %}
+  <p class="card">No saved checks for this view yet.</p>
+{% endfor %}
+
+<details class="card history-import">
+  <summary>Add reports saved before scan history was available</summary>
+  <p>Select the original JSON files from <code>storage/malware_reports</code> or <code>storage/reports</code>.
+     Only matching, unclaimed reports on this computer can be added.</p>
+  <form action="{{ url_for('import_history') }}" method="post" enctype="multipart/form-data">
+    <label>Saved reports <input type="file" name="reports" accept=".json" multiple required></label>
+    <button type="submit">Add to history</button>
+    <p role="status"></p>
+  </form>
+</details>
+<script defer src="{{ url_for('static', filename='js/history.js') }}"></script>
+{% endblock %}

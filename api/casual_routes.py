@@ -22,7 +22,7 @@ def scan_report(scan_id):
     job = authorised_job(scan_id)
     if job["status"] in ("queued", "running"):
         raise ApiError(409, "not_ready", "The scan has not finished")
-    path = manager().report_path(scan_id)
+    path = manager().history.report_path(scan_id, job["mode"])
     if not path.is_file():
         raise ApiError(404, "no_report", job["error"] or "No report is available")
     download = request.args.get("download") == "1"

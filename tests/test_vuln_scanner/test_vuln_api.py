@@ -117,6 +117,50 @@ def test_vuln_scan_upload_status_report_and_cleanup(tmp_path, settings):
     assert not list(settings.uploads_dir.glob("*.apk"))
 
 
+def test_vuln_page_preserves_findings_and_check_evidence(tmp_path, settings):
+    def sample_report(*args, **kwargs):
+        report = fake_vuln_report(*args, **kwargs)
+        finding = report["findings"][0]
+        for confidence in ("Medium", "Low"):
+            extra = dict(finding, finding_id=confidence, confidence=confidence, location=f"{confidence}.xml")
+            report["findings"].append(extra)
+        for category in report["categories"]:
+            for check in category["checks"]:
+                if check["finding_ids"]:
+                    check["finding_ids"].extend(["Medium", "Low"])
+                    check["evidence"] = [{"type": "example", "value": "<check detail>", "location": "classes.dex"}]
+        report["summary"]["total_findings"] = 3
+        report["summary"]["severity_counts"]["High"] = 3
+        report["duration_seconds"] = 9876.543
+        return report
+
+    client = make_app(settings, sample_report).test_client()
+    apk = write_apk(tmp_path / "sample.apk").read_bytes()
+    job = post(client, "/api/vuln/scan", apk).get_json()["data"]
+    wait(client, job["scan_id"])
+    original = client.get(job["report_url"]).get_json()
+    page = client.get(f"/vulnerability-scanner/static/results/{job['scan_id']}").get_data(as_text=True)
+
+    assert client.get(job["report_url"]).get_json() == original
+    assert "Total findings: 3" in page
+    assert "across 1 flagged" in page
+    assert "developer tools to inspect" in page
+    assert page.count("High severity") == 3
+    assert page.count("<summary>Show evidence</summary>") == 4
+    assert "&lt;check detail&gt;" in page and "classes.dex" in page
+    assert page.count("android:debuggable=true") == 3
+    for finding in original["findings"]:
+        level = finding["confidence"]
+        assert f'confidence-{level.lower()}">{level} confidence' in page
+        assert finding["location"] in page
+        assert finding["rule_name"] in page
+        assert finding["mastg_test_id"] in page
+    for category in original["categories"]:
+        assert category["owasp_id"] in page
+    for field in ("started_at", "ended_at", "duration_seconds"):
+        assert str(original[field]) not in page
+
+
 @pytest.mark.parametrize("data,name,code", [(b"notzip", "a.apk", "invalid_apk"), (b"notzip", "a.txt", "invalid_extension")])
 def test_vuln_scan_rejects_invalid_uploads(settings, data, name, code):
     client = make_app(settings).test_client()

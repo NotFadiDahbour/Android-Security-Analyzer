@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import re
 import secrets
+import sqlite3
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -16,6 +16,7 @@ from pathlib import Path
 from backend.config.settings import Settings
 from backend.core.apk_validator import validate_apk
 from backend.core.exceptions import ScannerError
+from backend.history import ScanHistory
 from backend.models.scan_result import utc_now
 from backend.reporting import json_exporter
 from backend.service import run_scan, run_vuln_scan
@@ -23,7 +24,6 @@ from backend.utils.file_utils import remove_older_than, safe_display_name
 from backend.utils.logger import get_logger
 
 log = get_logger("jobs")
-SCAN_ID = re.compile(r"^[0-9a-f]{32}$")
 
 
 class QueueFullError(ScannerError):
@@ -44,6 +44,7 @@ class JobManager:
         self.lock = threading.Lock()
         self.malware_changed = threading.Condition(self.lock)
         settings.ensure_directories()
+        self.history = ScanHistory(settings)
         self.cleanup()
 
     def cleanup(self) -> None:
@@ -59,18 +60,10 @@ class JobManager:
             # Judge by the current status: a job may have been added since `active` was read.
             for scan_id in [i for i, j in self.jobs.items()
                             if j["status"] in ("completed", "incomplete")
-                            and not self.report_path(i).exists()]:
+                            and not self.history.report_path(i, j["mode"]).exists()]:
                 del self.jobs[scan_id]
 
-    def report_path(self, scan_id: str) -> Path:
-        if not SCAN_ID.match(scan_id):
-            raise ValueError("bad scan id")
-        # Malware reports are kept outside the directory with automatic expiry.
-        if self.jobs.get(scan_id, {}).get("mode") == "malware":
-            return self.settings.storage_dir / "malware_reports" / f"{scan_id}.json"
-        return self.settings.reports_dir / f"{scan_id}.json"
-
-    def submit(self, upload, mode: str) -> tuple[str, str]:
+    def submit(self, upload, mode: str, owner_id: str | None = None) -> tuple[str, str]:
         """Store and validate a Werkzeug ``FileStorage`` then queue it."""
         self.cleanup()
         scan_id, token = uuid.uuid4().hex, secrets.token_urlsafe(32)
@@ -88,7 +81,7 @@ class JobManager:
                 upload.save(stream)
             path.chmod(0o600)
             validate_apk(path, self.settings)
-            self.pool.submit(self._run, scan_id, path, mode, safe_display_name(upload.filename or ""))
+            self.pool.submit(self._run, scan_id, path, mode, safe_display_name(upload.filename or ""), owner_id)
         except BaseException:
             path.unlink(missing_ok=True)
             with self.lock:
@@ -103,7 +96,7 @@ class JobManager:
                 if self.jobs[scan_id]["mode"] == "malware":
                     self.malware_changed.notify_all()
 
-    def _run(self, scan_id: str, path: Path, mode: str, name: str) -> None:
+    def _run(self, scan_id: str, path: Path, mode: str, name: str, owner_id: str | None) -> None:
         def finish(**changes):
             # A waiting malware client can read the result as soon as it is notified.
             if mode == "malware":
@@ -122,7 +115,12 @@ class JobManager:
             report = target_runner(path, self.settings, scan_id=scan_id, display_name=name,
                                    progress=lambda p, s: self._update(scan_id, progress=int(p), stage=str(s)))
             report["scan_id"] = scan_id
-            json_exporter.export(report, self.report_path(scan_id))
+            json_exporter.export(report, self.history.report_path(scan_id, mode))
+            try:
+                self.history.save(report, mode, owner_id, self.jobs[scan_id]["token"])
+            except (sqlite3.Error, OSError):
+                # The JSON report is still usable if the history database is busy.
+                log.exception("Could not index report %s", scan_id)
             finish(status=report["status"], progress=100, stage="finished")
         except ScannerError as exc:
             finish(status="failed", stage="failed", error=str(exc)[:300])
@@ -133,16 +131,19 @@ class JobManager:
             if mode != "malware":
                 path.unlink(missing_ok=True)
 
-    def get(self, scan_id: str, token: str, after: str | None = None) -> dict | None:
-        """Return the public job state only to the holder of its token."""
+    def get(self, scan_id: str, token: str, after: str | None = None, owner_id: str | None = None) -> dict | None:
+        """Live jobs use the scan token. Saved reports also recognize their original browser."""
+        if not token and not owner_id:
+            return None
+        token_hash = _digest(token) if token else None
         with self.lock:
             job = self.jobs.get(scan_id)
-            if job is None or not token or not hmac.compare_digest(job["token"], _digest(token)):
-                return None
-            if job["mode"] == "malware":
-                while job["status"] in ("queued", "running") and job["stage"] == after:
-                    self.malware_changed.wait()
-            return {k: v for k, v in job.items() if k != "token"}
+            if job and token_hash and hmac.compare_digest(job["token"], token_hash):
+                if job["mode"] == "malware":
+                    while job["status"] in ("queued", "running") and job["stage"] == after:
+                        self.malware_changed.wait()
+                return {k: v for k, v in job.items() if k != "token"}
+        return self.history.saved_job(scan_id, owner_id, token_hash)
 
     def shutdown(self) -> None:
         self.pool.shutdown(wait=True, cancel_futures=True)

@@ -22,4 +22,4 @@ For a worked example, see [How to read an analyzer](malware_detection.md#how-to-
 | Display a result | [results.html](../frontend/templates/casual_user/results.html) | Shows progress, a failure message or the report that [app.py](../app.py) loads. |
 | Evaluate labelled APKs | [eval_apks.py](../eval_apks.py) | Calls `scan()` directly and compares each verdict with its folder label. |
 
-The web server keeps job status in memory. Run a single server process. See the [API reference](api_documentation.md) for request formats and access tokens.
+The web server keeps active jobs in memory. [ScanHistory](../backend/history.py) indexes saved malware and static reports in SQLite. The history page uses the browser’s signed session to list that browser’s summaries. The original JSON files supply the evidence when a report is reopened. Run a single server process. See the [API reference](api_documentation.md) for request formats and access tokens.

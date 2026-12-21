@@ -3,15 +3,13 @@
 Exit codes: 0 Low Risk; 1 a Suspicious/High Risk verdict; 2 bad usage or configuration; 3 invalid APK;
 4 analysis incomplete, inconclusive or failed; 5 unexpected error.
 """
-from __future__ import annotations
-
 import argparse
 import sys
 from pathlib import Path
 
 from backend.config.settings import load_settings
 from backend.core.exceptions import ConfigurationError, InvalidAPKError, ScannerError
-from backend.reporting import json_exporter
+from backend.reporting import json_exporter, vuln_report
 from backend.service import run_scan, run_vuln_scan
 from backend.utils.logger import configure_logging
 
@@ -38,23 +36,32 @@ def _safe_lines(lines: list[str]) -> str:
 def summarise_vuln(report: dict) -> str:
     apk = report["apk"]
     summary = report["summary"]
+    severity_totals = []
+    for severity, count in summary["severity_counts"].items():
+        severity_totals.append(f"{severity} {count}")
+    check_totals = []
+    for status, count in summary["check_status_counts"].items():
+        check_totals.append(f"{vuln_report.STATUS_LABELS[status]} {count}")
+
     lines = [
         f"File:      {apk['file_name']} ({apk['file_size']:,} bytes)",
         f"Package:   {apk['package_name'] or 'unknown'} {apk['version_name']}",
         f"SHA-256:   {apk['sha256']}",
         f"Analysis:  {report['analysis_type']} - {report['status']}",
-        "Severity:  " + ", ".join(f"{k} {v}" for k, v in summary["severity_counts"].items()),
-        "Checks:    " + ", ".join(f"{k} {v}" for k, v in summary["check_status_counts"].items()),
+        "Severity:  " + ", ".join(severity_totals),
+        "Checks:    " + ", ".join(check_totals),
     ]
     for finding in report["findings"]:
         lines.append(
-            f"  [{finding['severity']}/{finding['confidence']}] {finding['owasp_category']} "
+            f"  [{finding['severity']} severity, {finding['confidence']} confidence] {finding['owasp_category']} "
             f"({finding['mastg_test_id']}) {finding['title']} ({finding['location']})"
         )
+        lines.append("    " + vuln_report.explain(finding))
     for analyzer in report["analyzers"]:
         if analyzer["status"] != "completed":
             lines.append(f"  ! {analyzer['name']} {analyzer['status']}: {analyzer['detail']}")
-    lines += [f"  ! {error}" for error in report["errors"]]
+    for error in report["errors"]:
+        lines.append(f"  ! {error}")
     return _safe_lines(lines)
 
 

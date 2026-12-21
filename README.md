@@ -66,6 +66,15 @@ Local, single-user, single-process. There are no accounts: do not expose it to a
 
 Select **Check an app**. Under **What was found**, each card explains a possible effect on your phone. Confidence describes how certain the scanner is about that finding. Select **Show evidence** to see the supporting details.
 
+### Scan history
+Open **Scan history** to review malware and static checks saved by this browser, newest first. Filter by analysis type, open a report or download its JSON. New web scans appear automatically when the server saves a report.
+
+To add checks from before this feature was installed, expand **Add reports saved before scan history was available**. Select your original JSON files from `storage/malware_reports/` or `storage/reports/`. An exact match links an earlier report to this browser once.
+
+SQLite stores summaries in `storage/history/scans.sqlite3`. The full reports stay in their existing folders. Static reports expire during cleanup after `APKSCAN_RETENTION_HOURS` (24 by default). Malware reports remain until deleted. Summaries stay in SQLite after a full report disappears. The database contains app names, file names, package names and results, so keep it private.
+
+The browser uses a signed cookie that expires after 31 days of inactivity. Clearing it or changing the signing key disconnects that browser from its history. Set `APKSCAN_SECRET_KEY` to keep an existing key, or the server will create a private key in `storage/history/session.key` on first use.
+
 ## Rules and threat intelligence
 The domain and IP lists start empty. Use the following commands to import data from a trusted source.
 ```bash
