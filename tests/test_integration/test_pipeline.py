@@ -4,11 +4,13 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
 from backend.config.settings import PROJECT_ROOT
-from backend.service import run_scan
+from backend.service import run_scan, run_vuln_scan
+from backend.vuln_scanner import scanner as vuln_scanner
 from scripts import scan_apk
 from tests.conftest import write_apk
 
@@ -51,6 +53,19 @@ def test_scan_preserves_metadata_and_reports_progress(tmp_path, settings):
     ]
     assert updates[0] == (0, "permissions")
     assert [stage for _, stage in updates] == [a["name"] for a in report["analyzers"]]
+
+
+def test_vuln_scan_runs_in_process_and_reports_progress(tmp_path, settings):
+    apk = write_apk(tmp_path / "upload.apk")
+    stages = []
+    with patch.object(vuln_scanner, "scan", wraps=vuln_scanner.scan) as scan:
+        report = run_vuln_scan(apk, settings, scan_id="test-vuln",
+                               progress=lambda percent, stage: stages.append(stage))
+
+    scan.assert_called_once()
+    assert report["scan_id"] == "test-vuln"
+    assert report["apk"]["file_name"] == apk.name
+    assert stages and stages == [a["name"] for a in report["analyzers"]]
 
 
 def test_exit_codes():

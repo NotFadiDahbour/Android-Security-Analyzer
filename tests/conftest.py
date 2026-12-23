@@ -49,7 +49,7 @@ def write_apk(path: Path, extra: dict | None = None, dex: bool = True) -> Path:
 
 @pytest.fixture
 def settings(tmp_path):
-    s = Settings(storage_dir=tmp_path / "storage", analysis_timeout=60)
+    s = Settings(storage_dir=tmp_path / "storage")
     s.ensure_directories()
     return s
 

@@ -84,7 +84,7 @@ python -m scripts.update_rules ips ips.txt --source "feed name"
 
 ## Security precautions
 - Treat every APK as hostile; analyse inside a dedicated VM where possible.
-- Malware scans run directly in the CLI or web server process. A scan can consume memory or keep a worker busy indefinitely.
+- Both scan modes run directly in the CLI or web server process. There is no per-scan timeout or memory cap. A large or malformed APK can exhaust memory or keep a worker busy indefinitely.
 - VirusTotal (hash only) is off by default.
 - The server deletes each upload when its scan finishes. Malware reports can contain sensitive details and remain in `storage/malware_reports` until you delete them. Check `storage/uploads` for leftover files if the server crashes.
 

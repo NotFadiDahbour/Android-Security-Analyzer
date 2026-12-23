@@ -8,7 +8,9 @@ Start with [scan()](../backend/casual_user/scanner.py). It shows the steps in or
 4. **Score the findings.** [risk_calculator.py](../backend/casual_user/malware_check/risk_calculator.py) groups related findings and computes the score and verdict. [ScanResult](../backend/casual_user/scan_result.py) counts completed, skipped and failed checks.
 5. **Build the report.** [run_scan()](../backend/service.py) turns the result into a dictionary and adds the [plain-language summary](../backend/reporting/casual_report.py).
 
-Malware checks run in the calling process. Their parsers and result model live under `backend/casual_user/` because the two modes need different fields. Both modes use shared APK validation, hashes and file metadata. The malware results page loads its own CSS and uses the status endpoint to wait for each new stage.
+Both scan modes run in the calling process. The CLI calls `run_scan()` or `run_vuln_scan()` directly, and the web server calls the same functions in worker threads. Both modes share APK validation, hashes and file metadata.
+
+The malware parsers and result model live under `backend/casual_user/` because the two modes need different fields. The malware results page loads its own CSS and uses the status endpoint to wait for each new stage.
 
 For a worked example, see [How to read an analyzer](malware_detection.md#how-to-read-an-analyzer).
 

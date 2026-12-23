@@ -21,7 +21,6 @@ def build_parser() -> argparse.ArgumentParser:
                         help="scan mode: casual malware check (default) or static OWASP/MASTG vuln scan")
     parser.add_argument("--output", "-o", type=Path, help="write the JSON report to this file")
     parser.add_argument("--json", action="store_true", help="print the JSON report")
-    parser.add_argument("--timeout", type=int, help="static analysis timeout in seconds")
     parser.add_argument("--reputation", action="store_true",
                         help="look up the SHA-256 on VirusTotal (malware mode only; sends the hash only)")
     parser.add_argument("--verbose", "-v", action="store_true")
@@ -106,16 +105,8 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         settings = load_settings()
-        changes = {}
-        if args.timeout is not None:
-            if args.mode == "malware":
-                raise ConfigurationError("--timeout only applies to static analysis")
-            if args.timeout < 1:
-                raise ConfigurationError("--timeout must be positive")
-            changes["analysis_timeout"] = args.timeout
         if args.reputation and args.mode == "malware":
-            changes["reputation_enabled"] = True
-        settings = settings.with_overrides(**changes)
+            settings = settings.with_overrides(reputation_enabled=True)
         configure_logging("DEBUG" if args.verbose else settings.log_level)
         if not args.apk.is_file():
             raise InvalidAPKError(f"No such file: {args.apk}")

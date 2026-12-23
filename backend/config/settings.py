@@ -47,8 +47,6 @@ class Settings:
     max_strings: int = 200_000
     max_string_length: int = 4096
     max_asset_size: int = 2 * 1024 * 1024
-    analysis_timeout: int = 600
-    analysis_memory_mb: int = 4096
 
     storage_dir: Path = PROJECT_ROOT / "storage"
     rules_dir: Path = RULES_DIR
@@ -98,8 +96,6 @@ def load_settings() -> Settings:
         max_uncompressed_size=_int("APKSCAN_MAX_UNCOMPRESSED_MB", d.max_uncompressed_size // mb, 1) * mb,
         max_entry_count=_int("APKSCAN_MAX_ENTRIES", d.max_entry_count, 1),
         max_compression_ratio=_int("APKSCAN_MAX_RATIO", d.max_compression_ratio, 2),
-        analysis_timeout=_int("APKSCAN_ANALYSIS_TIMEOUT", d.analysis_timeout, 1),
-        analysis_memory_mb=_int("APKSCAN_ANALYSIS_MEMORY_MB", d.analysis_memory_mb, 0),
         storage_dir=Path(_str("APKSCAN_STORAGE_DIR", str(d.storage_dir))),
         rules_dir=Path(_str("APKSCAN_RULES_DIR", str(d.rules_dir))),
         log_level=_str("APKSCAN_LOG_LEVEL", d.log_level).upper(),
