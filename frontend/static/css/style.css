@@ -65,3 +65,18 @@ code, dd, li, summary { overflow-wrap:anywhere; }
   .history-entry { flex-direction:column; align-items:flex-start; }
   .history-links { display:flex; flex-wrap:wrap; align-items:center; gap:1rem; }
 }
+
+.table-scroll { overflow-x:auto; }
+table.timeline { width:100%; border-collapse:collapse; font-size:.9rem; }
+table.timeline th, table.timeline td { text-align:left; vertical-align:top; padding:.4rem .5rem; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+
+.dynamic-verdict.dynamic-success { border-left-color:#2e7d32; }
+.dynamic-verdict.dynamic-success > h2 { color:#1e6b2d; }
+.dynamic-verdict.dynamic-partial { border-left-color:#d99a00; }
+.dynamic-verdict.dynamic-partial > h2 { color:#8a5a00; }
+.dynamic-verdict.dynamic-failed { border-left-color:#b3261e; }
+.dynamic-verdict.dynamic-failed > h2 { color:#a32018; }
+.dynamic-verdict > h2 { margin-top:0; }
+.dynamic-message { white-space:pre-wrap; overflow-wrap:anywhere; }
+.dynamic-hint { overflow-wrap:anywhere; }
+table.timeline td.timeline-time { min-width:12rem; }

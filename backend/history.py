@@ -23,15 +23,18 @@ class ScanHistory:
         self.folders = {
             "malware": settings.storage_dir / "malware_reports",
             "vuln": settings.reports_dir,
+            "dynamic": settings.storage_dir / "dynamic_reports",
         }
+        self.folders["dynamic"].mkdir(mode=0o700, parents=True, exist_ok=True)
         with self.connect() as db:
+            self.allow_dynamic_mode(db)
             db.execute("""
                 CREATE TABLE IF NOT EXISTS scans (
                     scan_id TEXT PRIMARY KEY,
                     owner_id TEXT,
                     token_hash TEXT,
                     legacy_hash TEXT,
-                    mode TEXT NOT NULL CHECK (mode IN ('malware', 'vuln')),
+                    mode TEXT NOT NULL CHECK (mode IN ('malware', 'vuln', 'dynamic')),
                     status TEXT NOT NULL,
                     saved_at REAL NOT NULL,
                     file_name TEXT NOT NULL,
@@ -44,6 +47,25 @@ class ScanHistory:
             """)
             db.execute("CREATE INDEX IF NOT EXISTS owner_scans ON scans(owner_id, saved_at DESC)")
         self.index_existing()
+
+    @staticmethod
+    def allow_dynamic_mode(db) -> None:
+        """Older databases only allow 'malware' and 'vuln'. Rebuild the table keeping every row."""
+        row = db.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'scans'").fetchone()
+        if row is None or "'dynamic'" in row["sql"]:
+            return
+        columns = ("scan_id, owner_id, token_hash, legacy_hash, mode, status, saved_at, file_name, "
+                   "app_name, package_name, risk_classification, risk_score, finding_count")
+        db.execute("PRAGMA foreign_keys = OFF")
+        db.execute("BEGIN")
+        db.execute(row["sql"].replace("CREATE TABLE scans", "CREATE TABLE scans_new", 1)
+                   .replace("CHECK (mode IN ('malware', 'vuln'))",
+                            "CHECK (mode IN ('malware', 'vuln', 'dynamic'))"))
+        db.execute(f"INSERT INTO scans_new ({columns}) SELECT {columns} FROM scans")
+        db.execute("DROP TABLE scans")
+        db.execute("ALTER TABLE scans_new RENAME TO scans")
+        db.execute("CREATE INDEX IF NOT EXISTS owner_scans ON scans(owner_id, saved_at DESC)")
+        db.execute("COMMIT")
 
     @contextmanager
     def connect(self):
@@ -79,7 +101,7 @@ class ScanHistory:
         with self.connect() as db:
             known = {row["scan_id"] for row in db.execute("SELECT scan_id FROM scans")}
         for mode, folder in self.folders.items():
-            expected_type = "casual" if mode == "malware" else "vuln_static"
+            expected_type = {"malware": "casual", "vuln": "vuln_static", "dynamic": "dynamic"}[mode]
             for path in folder.glob("*.json"):
                 if path.stem in known or not SCAN_ID.fullmatch(path.stem) or path.is_symlink():
                     continue

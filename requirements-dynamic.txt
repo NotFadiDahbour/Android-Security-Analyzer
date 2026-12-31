@@ -1,0 +1,4 @@
+# Optional dependencies for the dynamic scanner.
+# Install APKPilot in the same environment: pip install -e ..\ApkPilot
+frida>=17,<18
+frida-tools>=14,<15
