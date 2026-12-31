@@ -19,7 +19,7 @@ from backend.core.exceptions import ScannerError
 from backend.history import ScanHistory
 from backend.models.scan_result import utc_now
 from backend.reporting import json_exporter
-from backend.service import run_scan, run_vuln_scan
+from backend.service import check_dynamic_environment, run_dynamic_web_scan, run_scan, run_vuln_scan
 from backend.utils.file_utils import remove_older_than, safe_display_name
 from backend.utils.logger import get_logger
 
@@ -30,15 +30,26 @@ class QueueFullError(ScannerError):
     """Too many scans are already waiting."""
 
 
+class DynamicBusyError(ScannerError):
+    """A dynamic scan is already queued or running (there is only one emulator)."""
+
+
+class DynamicNotReadyError(ScannerError):
+    """The emulator or frida-server is not ready for dynamic analysis."""
+
+
 def _digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
 class JobManager:
-    def __init__(self, settings: Settings, runner=run_scan, vuln_runner=None) -> None:
+    def __init__(self, settings: Settings, runner=run_scan, vuln_runner=None,
+                 dynamic_runner=None, dynamic_preflight=None) -> None:
         self.settings = settings
         self.runner = runner
         self.vuln_runner = vuln_runner
+        self.dynamic_runner = dynamic_runner
+        self.dynamic_preflight = dynamic_preflight
         self.pool = ThreadPoolExecutor(max_workers=settings.max_concurrent_scans, thread_name_prefix="scan")
         self.jobs: dict[str, dict] = {}
         self.lock = threading.Lock()
@@ -72,11 +83,19 @@ class JobManager:
             pending = sum(j["status"] in ("queued", "running") for j in self.jobs.values())
             if pending >= self.settings.max_queued_scans:
                 raise QueueFullError("Too many scans in progress; try again later")
+            if mode == "dynamic" and any(j["mode"] == "dynamic" and j["status"] in ("queued", "running")
+                                         for j in self.jobs.values()):
+                raise DynamicBusyError("A dynamic scan is already running. Wait for it to finish and try again.")
             self.jobs[scan_id] = {"scan_id": scan_id, "mode": mode, "status": "queued", "progress": 0,
                                   "stage": "queued", "error": "", "token": _digest(token)}
             if mode != "malware":
                 self.jobs[scan_id]["created_at"] = utc_now()
         try:
+            if mode == "dynamic":
+                try:
+                    (self.dynamic_preflight or check_dynamic_environment)()
+                except ScannerError as exc:
+                    raise DynamicNotReadyError(str(exc)) from exc
             with open(path, "xb") as stream:
                 upload.save(stream)
             path.chmod(0o600)
@@ -108,7 +127,9 @@ class JobManager:
 
         self._update(scan_id, status="running", stage="starting")
         try:
-            if mode == "vuln":
+            if mode == "dynamic":
+                target_runner = self.dynamic_runner or run_dynamic_web_scan
+            elif mode == "vuln":
                 target_runner = self.vuln_runner or (run_vuln_scan if self.runner is run_scan else self.runner)
             else:
                 target_runner = self.runner

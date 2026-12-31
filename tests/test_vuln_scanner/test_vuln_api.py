@@ -186,3 +186,283 @@ def test_vuln_scan_failure_hides_internals(tmp_path, settings):
     scan_id = post(client, "/api/vuln/scan", apk_data).get_json()["data"]["scan_id"]
     state = wait(client, scan_id)
     assert state["status"] == "failed" and state["error"] == "timed out"
+
+
+# ---------------------------------------------------------------- dynamic analysis (web UI)
+
+def fake_dynamic_report(path, settings, scan_id="", display_name="", progress=None):
+    """Stubbed dynamic report shaped like run_dynamic_web_scan output. No emulator needed."""
+    if progress:
+        progress(55, "[apkpilot] explore")
+    action = {"sequence": 2, "type": "tap", "selector": "app:id/httpButton", "label": "HTTP",
+              "activity": "com.example.TrafficActivity", "timestamp": "2026-12-30T22:18:07+00:00", "status": "SUCCESS"}
+    return {
+        "scan_id": scan_id, "report_type": "dynamic", "status": "incomplete", "dynamic_status": "PARTIAL",
+        "run_id": "20261230-221749-c0b367", "apk_path": str(path), "apk_sha256": "3e6f" + "0" * 60,
+        "apk": {"file_name": display_name, "package_name": "com.example.app", "sha256": "3e6f" + "0" * 60},
+        "session": {"package_name": "com.example.app", "device": {"serial": "emulator-5554"}, "warnings": []},
+        "started_at": "2026-12-30T22:17:49+00:00", "ended_at": "2026-12-30T22:19:45+00:00",
+        "apkpilot": {"status": "PARTIAL", "stop_reason": "no_untried_actions", "screen_count": 13, "action_count": 40},
+        "frida": {"mode": "spawn", "status": "OBSERVED", "error": None, "hooks_installed": ["a", "b"],
+                  "event_count": 2, "events": [
+                      {"type": "crypto", "api": "java.security.MessageDigest.getInstance",
+                       "timestamp": "2026-12-30T22:18:11+00:00", "details": {"algorithm": "MD5"}},
+                      {"type": "network", "api": "okhttp3.OkHttpClient.newCall",
+                       "timestamp": "2026-12-30T22:18:08+00:00",
+                       "details": {"scheme": "http", "host": "demo.testfire.net", "port": None, "method": "GET"}},
+                  ]},
+        "timeline": [{"phase": "after_action", "action": action, "events": [1]}],
+        "findings": [
+            {"id": "weak_hash", "category": "crypto", "severity": "low", "title": "Weak hash algorithm",
+             "recommendation": "Use SHA-256 or stronger.", "occurrences": 1, "evidence": []},
+            {"id": "cleartext_traffic", "category": "network", "severity": "high", "title": "Cleartext network traffic",
+             "recommendation": "Use HTTPS.", "occurrences": 1, "evidence": [
+                 {"event_index": 1, "api": "okhttp3.OkHttpClient.newCall", "timestamp": "2026-12-30T22:18:08+00:00",
+                  "details": {"scheme": "http", "host": "demo.testfire.net", "port": None, "method": "GET"},
+                  "phase": "after_action", "ui_action": action}]},
+        ],
+        "limitations": ["Only behavior triggered during this session was observed."],
+    }
+
+
+def make_dynamic_app(settings, runner=fake_dynamic_report, preflight=lambda: "emulator-5554"):
+    jobs = JobManager(settings, vuln_runner=fake_vuln_report, dynamic_runner=runner, dynamic_preflight=preflight)
+    app = create_app(settings, jobs)
+    app.testing = True
+    return app
+
+
+def test_dynamic_pages_and_card(settings):
+    client = make_dynamic_app(settings).test_client()
+    index = client.get("/vulnerability-scanner").get_data(as_text=True)
+    assert "Coming soon" not in index and 'href="/vulnerability-scanner/dynamic"' in index
+    page = client.get("/vulnerability-scanner/dynamic")
+    assert page.status_code == 200
+    html = page.get_data(as_text=True)
+    assert 'data-endpoint="/api/dynamic/scan"' in html and "/vulnerability-scanner/dynamic/results/" in html
+    assert "start-scan.ps1" in html
+    assert 'data-endpoint="/api/vuln/scan"' in client.get("/vulnerability-scanner/static").get_data(as_text=True)
+
+
+def test_dynamic_scan_completes_and_results_show_findings(tmp_path, settings):
+    client = make_dynamic_app(settings).test_client()
+    resp = post(client, "/api/dynamic/scan", write_apk(tmp_path / "sample.apk").read_bytes())
+    assert resp.status_code == 202
+    job = resp.get_json()["data"]
+    assert job["mode"] == "dynamic"
+    state = wait(client, job["scan_id"])
+    assert state["status"] == "incomplete" and state["mode"] == "dynamic"
+
+    report = client.get(job["report_url"]).get_json()
+    assert report["dynamic_status"] == "PARTIAL" and report["report_type"] == "dynamic"
+    page = client.get(f"/vulnerability-scanner/dynamic/results/{job['scan_id']}")
+    assert page.status_code == 200
+    html = page.get_data(as_text=True)
+    assert "Status: PARTIAL" in html
+    assert report["apk_sha256"] in html
+    assert "no_untried_actions" in html and "Cleartext network traffic" in html
+    assert html.index("Cleartext network traffic") < html.index("Weak hash algorithm")  # sorted by severity
+    assert "demo.testfire.net" in html and "HTTP" in html and "com.example.TrafficActivity" in html
+    assert "Frida event timeline" in html and "MessageDigest.getInstance" in html
+    assert "Only behavior triggered during this session" in html
+    assert "download=1" in html
+    assert not list(settings.uploads_dir.glob("*.apk"))
+    # Other result pages do not show a dynamic scan.
+    assert client.get(f"/vulnerability-scanner/static/results/{job['scan_id']}").status_code == 404
+
+    history = client.get("/history?mode=dynamic").get_data(as_text=True)
+    assert "Dynamic analysis" in history and job["scan_id"] in history
+    assert f"/vulnerability-scanner/dynamic/results/{job['scan_id']}" in history
+    assert job["scan_id"] not in client.get("/history?mode=vuln").get_data(as_text=True)
+
+
+def test_dynamic_preflight_failure_is_friendly(tmp_path, settings):
+    from backend.core.exceptions import AnalysisError
+
+    def not_ready():
+        raise AnalysisError("No running emulator was found. Start the Test_Emulator in Android Studio, "
+                            "then run .\\start-scan.ps1 from the project folder and try again.")
+
+    client = make_dynamic_app(settings, preflight=not_ready).test_client()
+    resp = post(client, "/api/dynamic/scan", write_apk(tmp_path / "sample.apk").read_bytes())
+    assert resp.status_code == 503
+    error = resp.get_json()["error"]
+    assert error["code"] == "dynamic_not_ready" and "start-scan.ps1" in error["message"]
+    assert not list(settings.uploads_dir.glob("*.apk"))
+
+
+def test_only_one_dynamic_scan_runs_at_a_time(tmp_path, settings):
+    import threading
+
+    release = threading.Event()
+
+    def slow(*args, **kwargs):
+        release.wait(10)
+        return fake_dynamic_report(*args, **kwargs)
+
+    client = make_dynamic_app(settings, runner=slow).test_client()
+    apk = write_apk(tmp_path / "sample.apk").read_bytes()
+    try:
+        first = post(client, "/api/dynamic/scan", apk)
+        assert first.status_code == 202
+        second = post(client, "/api/dynamic/scan", apk)
+        assert second.status_code == 409 and second.get_json()["error"]["code"] == "dynamic_busy"
+        assert post(client, "/api/vuln/scan", apk).status_code == 202  # static scans are unaffected
+    finally:
+        release.set()
+    assert wait(client, first.get_json()["data"]["scan_id"])["status"] == "incomplete"
+
+
+def test_history_database_from_before_dynamic_mode_is_migrated(settings):
+    import sqlite3
+
+    database = settings.storage_dir / "history" / "scans.sqlite3"
+    database.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(database) as db:
+        db.execute("DROP TABLE IF EXISTS scans")
+        db.execute("""CREATE TABLE scans (scan_id TEXT PRIMARY KEY, owner_id TEXT, token_hash TEXT,
+            legacy_hash TEXT, mode TEXT NOT NULL CHECK (mode IN ('malware', 'vuln')), status TEXT NOT NULL,
+            saved_at REAL NOT NULL, file_name TEXT NOT NULL, app_name TEXT, package_name TEXT,
+            risk_classification TEXT, risk_score INTEGER, finding_count INTEGER NOT NULL)""")
+        db.execute("INSERT INTO scans VALUES ('%s', 'owner', NULL, NULL, 'vuln', 'completed', 1, 'a.apk',"
+                   " NULL, NULL, NULL, NULL, 2)" % ("c" * 32))
+    history = make_dynamic_app(settings).extensions["jobs"].history
+    with history.connect() as db:
+        assert "'dynamic'" in db.execute("SELECT sql FROM sqlite_master WHERE name = 'scans'").fetchone()[0]
+        assert db.execute("SELECT finding_count FROM scans WHERE scan_id = ?", ("c" * 32,)).fetchone()[0] == 2
+
+
+def dynamic_page(tmp_path, settings, change):
+    def runner(*args, **kwargs):
+        report = fake_dynamic_report(*args, **kwargs)
+        change(report)
+        return report
+
+    client = make_dynamic_app(settings, runner=runner).test_client()
+    apk = write_apk(tmp_path / "sample.apk").read_bytes()
+    job = post(client, "/api/dynamic/scan", apk).get_json()["data"]
+    wait(client, job["scan_id"])
+    page = client.get(f"/vulnerability-scanner/dynamic/results/{job['scan_id']}")
+    assert page.status_code == 200
+    return page.get_data(as_text=True)
+
+
+@pytest.mark.parametrize("reason,step,message,frida_error,expected", [
+    ("fatal", "install", "Installation rejected: INSTALL_FAILED_DEPRECATED_SDK_VERSION", None,
+     r"adb install --bypass-low-target-sdk-block path\to\file.apk"),
+    ("fatal", "device", "device failed (PermissionError)", None, r"%LOCALAPPDATA%\Temp\apkpilot-locks-user"),
+    ("cancelled", "launch", "Cancellation requested", "operation was cancelled",
+     "accept any permission-review or compatibility dialog"),
+    ("login_required", None, "Reachable approved actions exhausted", None, "Exploration stopped at a login screen"),
+    ("security_dialog", None, "security_dialog: blocked", None,
+     "APKPilot intentionally does not tap through security-sensitive dialogs"),
+])
+def test_dynamic_results_show_stop_message_and_hint(tmp_path, settings, reason, step, message, frida_error, expected):
+    def change(report):
+        pilot_file = tmp_path / "pilot-report.json"
+        import json
+        pilot_file.write_text(json.dumps({"message": message, "failed_step": step}), encoding="utf-8")
+        report["apkpilot"].update(stop_reason=reason, report_path=str(pilot_file))
+        report["frida"]["error"] = frida_error
+
+    html = dynamic_page(tmp_path, settings, change)
+    assert message in html
+    assert expected in html
+    if step:
+        assert f"<code>{step}</code>" in html
+
+
+def test_dynamic_long_message_is_truncated_and_escaped(tmp_path, settings):
+    message = "security_dialog: <b>unsafe</b> " + "x" * 400
+
+    def change(report):
+        report["apkpilot"].update(stop_reason="security_dialog", message=message)
+
+    html = dynamic_page(tmp_path, settings, change)
+    assert "Show full message" in html
+    assert "x" * 400 in html
+    assert "&lt;b&gt;unsafe&lt;/b&gt;" in html and "<b>unsafe</b>" not in html
+    assert "…" in html
+
+
+def test_dynamic_startup_evidence_times_and_coverage(tmp_path, settings):
+    def change(report):
+        evidence = report["findings"][1]["evidence"][0]
+        evidence.update(ui_action=None, phase="before_first_action")
+        report["apkpilot"]["coverage"] = {"activities": {"numerator": 4, "denominator": 30}}
+
+    html = dynamic_page(tmp_path, settings, change)
+    assert "During app startup (before any tap)" in html
+    assert "30 Dec 2026, 22:17:49 UTC" in html
+    assert "30 Dec 2026, 22:19:45 UTC" in html
+    assert "30 Dec 2026, 22:18:11 UTC" in html
+    assert "<dd>1 min 56 s</dd>" in html
+    assert "4 / 30 activities (13%)" in html
+
+
+@pytest.mark.parametrize("dynamic_status,web_status,css", [
+    ("SUCCESS", "completed", "dynamic-success"),
+    ("PARTIAL", "incomplete", "dynamic-partial"),
+    ("FAILED", "failed", "dynamic-failed"),
+])
+def test_dynamic_status_banner_colors(tmp_path, settings, dynamic_status, web_status, css):
+    def change(report):
+        report.update(dynamic_status=dynamic_status, status=web_status)
+
+    html = dynamic_page(tmp_path, settings, change)
+    assert f"dynamic-verdict {css}" in html
+
+
+@pytest.mark.parametrize("reason,expected", [
+    ("login_required", "Exploration stopped at a login screen"),
+    ("unknown", ""),
+])
+def test_dynamic_no_findings_explained_when_pilot_report_unreadable(tmp_path, settings, monkeypatch, reason, expected):
+    from pathlib import Path
+
+    blocked = tmp_path / "blocked" / "report.json"
+    original = Path.read_text
+
+    def read_text(self, *args, **kwargs):
+        if self == blocked:
+            raise PermissionError("access denied")
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read_text)
+
+    def change(report):
+        report["findings"] = []
+        report["apkpilot"].update(stop_reason=reason, report_path=str(blocked), screen_count=0)
+
+    html = dynamic_page(tmp_path, settings, change)
+    assert "No findings were observed during this session." in html
+    assert "No findings does not mean the app is safe." in html
+    if expected:
+        section = html.split('class="card dynamic-no-findings"', 1)[1].split("</div>", 1)[0]
+        assert expected in section
+    assert "<dd>Unavailable</dd>" in html
+
+
+def test_dynamic_web_scan_saves_pilot_message_and_coverage(tmp_path, settings, monkeypatch):
+    import json
+
+    from backend import service
+    from backend.dynamic_vuln_scanner import combined_scan
+
+    pilot_file = tmp_path / "report.json"
+    coverage = {"activities": {"numerator": 2, "denominator": 10}}
+    pilot_file.write_text(json.dumps({
+        "message": "Installation rejected: INSTALL_FAILED_DEPRECATED_SDK_VERSION",
+        "failed_step": "install", "coverage": coverage}), encoding="utf-8")
+
+    class FakeReport:
+        def to_dict(self):
+            return {"status": "FAILED", "apk_sha256": "0" * 64,
+                    "session": {"package_name": "com.example.app"},
+                    "apkpilot": {"status": "FAILED", "stop_reason": "fatal", "report_path": str(pilot_file)}}
+
+    monkeypatch.setattr(combined_scan, "run_dynamic_scan", lambda *a, **k: FakeReport())
+    report = service.run_dynamic_web_scan(tmp_path / "sample.apk", settings, scan_id="a" * 32)
+    assert report["apkpilot"]["message"] == "Installation rejected: INSTALL_FAILED_DEPRECATED_SDK_VERSION"
+    assert report["apkpilot"]["failed_step"] == "install"
+    assert report["apkpilot"]["coverage"] == coverage

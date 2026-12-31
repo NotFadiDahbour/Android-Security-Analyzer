@@ -6,7 +6,7 @@ import secrets
 from flask import current_app, jsonify, request, session
 
 from api.error_handlers import ApiError
-from api.jobs import QueueFullError
+from api.jobs import DynamicBusyError, DynamicNotReadyError, QueueFullError
 from backend.core.exceptions import InvalidAPKError
 from backend.history import SCAN_ID
 
@@ -43,6 +43,10 @@ def submit(mode: str = "malware"):
         raise ApiError(400, "invalid_apk", str(exc)) from exc
     except QueueFullError as exc:
         raise ApiError(429, "queue_full", str(exc)) from exc
+    except DynamicBusyError as exc:
+        raise ApiError(409, "dynamic_busy", str(exc)) from exc
+    except DynamicNotReadyError as exc:
+        raise ApiError(503, "dynamic_not_ready", str(exc)) from exc
     remembered = dict(session.get("scans", {}))
     remembered[scan_id] = token
     session["scans"] = dict(list(remembered.items())[-MAX_REMEMBERED:])

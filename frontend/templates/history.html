@@ -5,7 +5,7 @@
 <p>Previous checks from this browser, newest first. Open a saved report to see its findings and evidence.</p>
 
 <nav class="history-filters" aria-label="Filter scan history">
-  {% for value, label in [(none, 'All checks'), ('malware', 'Malware analysis'), ('vuln', 'Static analysis')] %}
+  {% for value, label in [(none, 'All checks'), ('malware', 'Malware analysis'), ('vuln', 'Static analysis'), ('dynamic', 'Dynamic analysis')] %}
     <a href="{{ url_for('history', mode=value) }}"{% if mode == value %} aria-current="page"{% endif %}>{{ label }}</a>
   {% endfor %}
 </nav>
@@ -13,7 +13,7 @@
 {% for scan in scans %}
   <article class="card history-entry">
     <div>
-      <small>{{ 'Malware analysis' if scan.mode == 'malware' else 'Static analysis' }} · {{ scan.day }}</small>
+      <small>{{ {'malware': 'Malware analysis', 'vuln': 'Static analysis', 'dynamic': 'Dynamic analysis'}[scan.mode] }} · {{ scan.day }}</small>
       <h2>{{ scan.app_name or scan.package_name or scan.file_name }}</h2>
       {% if scan.package_name and scan.app_name %}<small>{{ scan.package_name }}</small>{% endif %}
       <p>
@@ -27,7 +27,7 @@
       </p>
     </div>
     {% if scan.available %}
-      {% set page = 'casual_results' if scan.mode == 'malware' else 'vuln_results' %}
+      {% set page = {'malware': 'casual_results', 'vuln': 'vuln_results', 'dynamic': 'dynamic_results'}[scan.mode] %}
       <div class="history-links">
         <a class="button" href="{{ url_for(page, scan_id=scan.scan_id) }}">Open report</a>
         <a href="{{ url_for('casual_api.scan_report', scan_id=scan.scan_id, download=1) }}">Download JSON</a>

@@ -100,3 +100,56 @@ python -m scripts.update_rules ips ips.txt --source "feed name"
 Static analysis only sees what is in the file; packed, downloaded, reflective and native behaviour is
 largely invisible. A low score does not mean an app is safe. No data-flow analysis. Rule sets are small
 and the score weights are uncalibrated.
+
+## Dynamic analysis (APKPilot + Frida)
+
+The dynamic analysis module runs an APK on an Android emulator and instruments it at runtime with Frida, using APKPilot to drive the app.
+
+### One-time setup
+
+1. Create and activate a virtual environment in the repo root:
+
+   ```powershell
+   python -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   ```
+
+2. Install APKPilot (from its checkout next to this repo) and the dynamic analysis requirements:
+
+   ```powershell
+   pip install -e ..\ApkPilot
+   pip install -r requirements-dynamic.txt
+   ```
+
+3. Push `frida-server` to the emulator once. Download the `frida-server` build that matches your installed Frida version (17.x) and the emulator's CPU architecture (usually `android-x86_64`) from the [Frida releases page](https://github.com/frida/frida/releases), extract it, then run:
+
+   ```powershell
+   adb root
+   adb push frida-server /data/local/tmp/frida-server
+   adb shell chmod 755 /data/local/tmp/frida-server
+   ```
+
+   The emulator must use a system image that allows `adb root` (a "Google APIs" image, not "Google Play").
+
+### Everyday use
+
+1. Start the `Test_Emulator` virtual device in Android Studio.
+2. From the repo root, run the startup script. It activates the venv, adds `platform-tools` to `PATH`, restarts adb as root, and starts `frida-server` if it isn't already running:
+
+   ```powershell
+   .\start-scan.ps1
+   ```
+
+3. Run a scan, either from the command line:
+
+   ```powershell
+   python -m backend.dynamic_vuln_scanner.combined_scan path\to\file.apk
+   ```
+
+   or from the web interface: start it with `python app.py`, open `http://127.0.0.1:5000`, go to
+   **Vulnerability Scanner → Dynamic Analysis**, upload `path\to\file.apk` and wait for the results page.
+   If the emulator or `frida-server` is not ready, the page says so and asks you to run `.\start-scan.ps1`.
+
+### Reports
+
+Scan reports are saved to `storage/dynamic_reports/`.

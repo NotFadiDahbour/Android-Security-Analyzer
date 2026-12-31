@@ -1,0 +1,42 @@
+# Configuration for: python -m backend.dynamic_vuln_scanner.combined_scan
+
+# Where each scan's folder is created (relative to the repo root).
+output_dir: storage/dynamic_reports
+
+frida:
+  # spawn  = Frida starts the app, so startup behavior is captured.
+  # attach = APKPilot starts the app, then Frida attaches to it.
+  mode: spawn
+  # File names in backend/dynamic_vuln_scanner/hooks (without .js).
+  hooks: [network, crypto, storage]
+  max_events: 2000
+  timeout_seconds: 20
+  dedupe_seconds: 2
+  # Keep observing after APKPilot finishes exploring.
+  settle_seconds: 5
+  # Wait after launch so splash screens finish before exploration starts.
+  startup_wait_seconds: 8
+
+correlation:
+  # An event this soon after a UI action is linked to that action.
+  window_seconds: 10
+
+# Passed straight to APKPilot. The package and emulator are filled in automatically.
+# Set apkpilot_profile to reuse one of APKPilot's own YAML profiles instead of this block.
+apkpilot_profile: null
+apkpilot:
+  app:
+    continue_dialogs: true
+    grant_runtime_permissions: false
+    clear_data: false
+  exploration:
+    mode: depth_first
+    discover_navigation: true
+    discover_all: true
+  limits:
+    minutes: 5
+    actions: 40
+    depth: 10
+  manual_interaction:
+    enabled: false
+    timeout_seconds: 120
