@@ -66,6 +66,15 @@ def _assess(event: FridaEvent) -> tuple[str, str, str, str] | None:
     """Return (rule_id, severity, title, advice) for a risky event."""
     details = event.details
 
+    if event.type == "logging" and details.get("password_matched") is True:
+        return ("password_in_log", "high", "Test password written to Android logs",
+                "Remove passwords from log messages.")
+
+    if (event.type == "network" and details.get("scheme") == "http"
+            and details.get("request_sent") is True and details.get("password_matched") is True):
+        return ("cleartext_credentials", "high", "Test password sent over cleartext HTTP",
+                "Use HTTPS for requests carrying credentials and disable cleartext traffic.")
+
     if event.type == "network" and details.get("scheme") in ("http", "ws"):
         return ("cleartext_traffic", "high", "Cleartext network traffic",
                 "Use HTTPS and disable cleartext traffic in the network security config.")

@@ -74,7 +74,8 @@ class JobManager:
                             and not self.history.report_path(i, j["mode"]).exists()]:
                 del self.jobs[scan_id]
 
-    def submit(self, upload, mode: str, owner_id: str | None = None) -> tuple[str, str]:
+    def submit(self, upload, mode: str, owner_id: str | None = None,
+               credentials: dict[str, str] | None = None) -> tuple[str, str]:
         """Store and validate a Werkzeug ``FileStorage`` then queue it."""
         self.cleanup()
         scan_id, token = uuid.uuid4().hex, secrets.token_urlsafe(32)
@@ -100,7 +101,8 @@ class JobManager:
                 upload.save(stream)
             path.chmod(0o600)
             validate_apk(path, self.settings)
-            self.pool.submit(self._run, scan_id, path, mode, safe_display_name(upload.filename or ""), owner_id)
+            self.pool.submit(self._run, scan_id, path, mode, safe_display_name(upload.filename or ""), owner_id,
+                             dict(credentials) if credentials is not None else None)
         except BaseException:
             path.unlink(missing_ok=True)
             with self.lock:
@@ -115,7 +117,8 @@ class JobManager:
                 if self.jobs[scan_id]["mode"] == "malware":
                     self.malware_changed.notify_all()
 
-    def _run(self, scan_id: str, path: Path, mode: str, name: str, owner_id: str | None) -> None:
+    def _run(self, scan_id: str, path: Path, mode: str, name: str, owner_id: str | None,
+             credentials: dict[str, str] | None = None) -> None:
         def finish(**changes):
             # A waiting malware client can read the result as soon as it is notified.
             if mode == "malware":
@@ -133,7 +136,8 @@ class JobManager:
                 target_runner = self.vuln_runner or (run_vuln_scan if self.runner is run_scan else self.runner)
             else:
                 target_runner = self.runner
-            report = target_runner(path, self.settings, scan_id=scan_id, display_name=name,
+            options = {"credentials": credentials} if mode == "dynamic" and credentials is not None else {}
+            report = target_runner(path, self.settings, scan_id=scan_id, display_name=name, **options,
                                    progress=lambda p, s: self._update(scan_id, progress=int(p), stage=str(s)))
             report["scan_id"] = scan_id
             json_exporter.export(report, self.history.report_path(scan_id, mode))

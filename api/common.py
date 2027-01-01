@@ -37,8 +37,17 @@ def submit(mode: str = "malware"):
         raise ApiError(400, "missing_file", "Upload an APK in the multipart field 'file'")
     if not upload.filename.lower().endswith(".apk"):
         raise ApiError(400, "invalid_extension", "Only .apk files are accepted")
+    options = {}
+    if mode == "dynamic":
+        username = request.form.get("login_username", "")
+        password = request.form.get("login_password", "")
+        if (len(username) > 256 or len(password) > 1024 or "\0" in username + password
+                or bool(username) != bool(password)):
+            raise ApiError(400, "invalid_credentials",
+                           "Enter both username and password, or leave both blank. Maximum lengths are 256 and 1024 characters.")
+        options["credentials"] = {"username": username, "password": password}
     try:
-        scan_id, token = manager().submit(upload, mode, history_owner())
+        scan_id, token = manager().submit(upload, mode, history_owner(), **options)
     except InvalidAPKError as exc:
         raise ApiError(400, "invalid_apk", str(exc)) from exc
     except QueueFullError as exc:

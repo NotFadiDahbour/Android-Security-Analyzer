@@ -16,7 +16,7 @@ def utc_now() -> datetime:
 class FridaEvent:
     """One runtime call observed inside the app."""
 
-    type: str  # network, crypto or storage
+    type: str  # network, logging, crypto or storage
     api: str  # class.method that was observed
     timestamp: str  # ISO 8601 UTC, taken on the host clock
     details: dict = field(default_factory=dict)

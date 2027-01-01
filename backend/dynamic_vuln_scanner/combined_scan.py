@@ -42,7 +42,7 @@ _DEFAULTS = {
     "output_dir": "storage/dynamic_reports",
     "frida": {
         "mode": "spawn",
-        "hooks": ["network", "crypto", "storage"],
+        "hooks": ["network", "apache_network", "logging", "crypto", "storage"],
         "max_events": 2000,
         "timeout_seconds": 20,
         "dedupe_seconds": 2,
@@ -58,6 +58,7 @@ _LIMITATIONS = [
     "Only behavior triggered during this session was observed. No findings does not mean the app is safe.",
     "Events are linked to UI actions by timing, which suggests but does not prove cause.",
     "Native code, Flutter networking and renamed (obfuscated) libraries are not covered by these hooks.",
+    "Credential checks match the supplied test password (minimum 4 characters). HTTP body inspection covers only bounded, known Apache in-memory entities; other bodies and encoded credentials may be missed.",
 ]
 
 
@@ -192,9 +193,16 @@ def run_dynamic_scan(
     config_path: str | Path = DEFAULT_CONFIG,
     serial: str | None = None,
     log=lambda message: None,
+    credentials: dict[str, str] | None = None,
 ) -> DynamicReport:
     """Run one combined scan. Raises ScannerError if the scan cannot start."""
     apkpilot, yaml, load_pilot_config = _import_apkpilot()
+    environment = dict(os.environ)
+    if credentials is not None:
+        for name in ("username", "password"):
+            environment["APKPILOT_TEST_" + name.upper()] = credentials.get(name, "")
+    scan_credentials = {name: environment.get("APKPILOT_TEST_" + name.upper(), "")
+                        for name in ("username", "password")}
 
     apk = Path(apk_path).expanduser().resolve()
     if apk.suffix.lower() != ".apk" or not apk.is_file():
@@ -237,7 +245,7 @@ def run_dynamic_scan(
     runner = FridaRunner(
         device.serial,
         package,
-        build_agent(frida_cfg["hooks"], frida_cfg["dedupe_seconds"]),
+        build_agent(frida_cfg["hooks"], frida_cfg["dedupe_seconds"], credentials=scan_credentials),
         mode=mode,
         max_events=frida_cfg["max_events"],
         timeout=frida_cfg["timeout_seconds"],
@@ -314,7 +322,7 @@ def run_dynamic_scan(
     log(f"[scan] {package} on {device.serial}")
     try:
         result = apkpilot.run(str(apk), config=pilot_cfg, output_dir=str(out_dir / "apkpilot"),
-                              cancellation=cancel, progress=on_progress)
+                              cancellation=cancel, progress=on_progress, environment=environment)
     finally:
         runner.stop()
         try:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 from contextlib import contextmanager
 from pathlib import Path
@@ -35,7 +36,7 @@ function observe(type, className, method, argTypes, describe) {
         if (!__busy[tid]) {
           __busy[tid] = true;
           try {
-            var details = describe(args, this);
+            var details = describe(args, this, result);
             if (details) {
               var key = api + JSON.stringify(details);
               var now = Date.now();
@@ -99,10 +100,17 @@ def _java_bridge() -> str:
     )
 
 
-def build_agent(hook_names: list[str], dedupe_seconds: float = 2.0) -> str:
+def build_agent(hook_names: list[str], dedupe_seconds: float = 2.0,
+                credentials: dict[str, str] | None = None) -> str:
     if not hook_names:
         raise ConfigurationError("frida.hooks must list at least one hook file.")
-    parts = [_java_bridge(), _AGENT_PRELUDE.replace("__DEDUPE_MS__", str(int(dedupe_seconds * 1000)))]
+    # Match inside the agent; never send credential values or captured content back.
+    if credentials is None:
+        credentials = {name: os.environ.get("APKPILOT_TEST_" + name.upper(), "")
+                       for name in ("username", "password")}
+    parts = [_java_bridge(), "var __testCredentials = " + json.dumps(credentials) + ";",
+             _AGENT_PRELUDE.replace("__DEDUPE_MS__", str(int(dedupe_seconds * 1000)))]
+    parts.append((HOOKS_DIR / "credential_helpers.js").read_text(encoding="utf-8"))
     for name in hook_names:
         path = (HOOKS_DIR / f"{name}.js").resolve()
         if path.parent != HOOKS_DIR or not path.is_file():

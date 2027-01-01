@@ -190,7 +190,7 @@ def test_vuln_scan_failure_hides_internals(tmp_path, settings):
 
 # ---------------------------------------------------------------- dynamic analysis (web UI)
 
-def fake_dynamic_report(path, settings, scan_id="", display_name="", progress=None):
+def fake_dynamic_report(path, settings, scan_id="", display_name="", progress=None, credentials=None):
     """Stubbed dynamic report shaped like run_dynamic_web_scan output. No emulator needed."""
     if progress:
         progress(55, "[apkpilot] explore")
@@ -241,6 +241,10 @@ def test_dynamic_pages_and_card(settings):
     html = page.get_data(as_text=True)
     assert 'data-endpoint="/api/dynamic/scan"' in html and "/vulnerability-scanner/dynamic/results/" in html
     assert "start-scan.ps1" in html
+    assert "Login credentials (optional)" in html
+    assert 'name="login_username"' in html and 'name="login_password"' in html
+    assert 'type="password"' in html
+    assert 'name="login_password"' not in client.get("/vulnerability-scanner/static").get_data(as_text=True)
     assert 'data-endpoint="/api/vuln/scan"' in client.get("/vulnerability-scanner/static").get_data(as_text=True)
 
 

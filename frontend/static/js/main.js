@@ -7,8 +7,7 @@ document.querySelectorAll("form.scan").forEach((form) => {
     const message = form.querySelector(".message");
     const progress = form.querySelector("progress");
     const endpoint = form.dataset.endpoint;
-    const body = new FormData();
-    body.append("file", form.querySelector("input[type=file]").files[0]);
+    const body = new FormData(form);
     button.disabled = true;
     progress.hidden = false;
     message.textContent = "";
@@ -16,6 +15,7 @@ document.querySelectorAll("form.scan").forEach((form) => {
       const response = await fetch(endpoint, { method: "POST", body, headers: { "X-Requested-With": "apkscan" } });
       const payload = await response.json().catch(() => null);
       if (response.ok && payload?.success && payload.data?.scan_id) {
+        form.querySelectorAll('.login-credentials input').forEach(input => { input.value = ''; });
         window.location.assign(form.dataset.result + encodeURIComponent(payload.data.scan_id));
         return;
       }

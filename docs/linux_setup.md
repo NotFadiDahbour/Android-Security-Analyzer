@@ -67,19 +67,43 @@ sudo apt-get install -y libyara-dev
 Start `Test_Emulator` from Android Studio and wait for the home screen, then:
 
 ```bash
-source .venv/bin/activate
-adb root && sleep 3 && adb wait-for-device
-adb shell pidof frida-server || adb shell /data/local/tmp/frida-server -D
+./start-scan.sh
 ./run.sh web
 ```
 
 Open **Vulnerability Scanner → Dynamic Analysis** and upload an APK, or scan from the terminal:
 
 ```bash
-python -m backend.dynamic_vuln_scanner.combined_scan path/to/file.apk
+.venv/bin/python -m backend.dynamic_vuln_scanner.combined_scan path/to/file.apk
 ```
 
 Reports are saved to `storage/dynamic_reports/`.
+
+The default dynamic configuration matches APKPilot's `--explore` exploration
+settings: manual checkpoints are enabled, with limits of 15 minutes, 100 actions,
+and depth 15. Watch the emulator during checkpoints and complete any requested
+interaction there.
+
+On the Dynamic Analysis upload page, enter the test account under **Login
+credentials (optional)**. APKPilot uses these credentials when it recognizes a
+login screen, and Frida uses the same password for exposure checks. Enter both
+fields or leave both blank. Blank fields run without credentials, even if the
+server has terminal exports. Values apply only to this scan and are not saved as
+dashboard settings. APKPilot's usual runtime artifacts may still show app UI.
+For command-line scans, `APKPILOT_TEST_USERNAME` and `APKPILOT_TEST_PASSWORD`
+exports remain supported.
+
+Dynamic scans also check Android log calls for the supplied test password and
+legacy Apache HTTP requests for that password on a non-TLS connection. Set a test
+password of at least four characters for exposure checks. Matching
+happens inside the Frida agent; reports contain boolean matches, never the log
+message, request body, or credential values. A username match alone is not a
+credential exposure finding. Literal and URL-encoded passwords are supported.
+HTTP body inspection is limited to known repeatable in-memory entities up to
+64 KiB. Unsupported clients, streaming bodies, and other encodings can be missed.
+Restart the dashboard and run a new scan to use these hooks; old reports do not
+gain new evidence. Check `hooks_installed` and `hooks_skipped` in the report for
+the APIs available in the app.
 
 ## Troubleshooting
 

@@ -65,7 +65,7 @@ def check_dynamic_environment() -> str:
 
 
 def run_dynamic_web_scan(apk_path: Path, settings: Settings, scan_id: str = "", display_name: str = "",
-                         progress=None) -> dict:
+                         progress=None, credentials: dict[str, str] | None = None) -> dict:
     """Run the combined APKPilot + Frida scan for the web UI and return its report as a dictionary."""
     from backend.dynamic_vuln_scanner.combined_scan import run_dynamic_scan
 
@@ -84,7 +84,8 @@ def run_dynamic_web_scan(apk_path: Path, settings: Settings, scan_id: str = "", 
 
     if progress:
         progress(5, "starting dynamic analysis")
-    report = enrich_dynamic_report(run_dynamic_scan(Path(apk_path).resolve(), log=log).to_dict())
+    report = enrich_dynamic_report(run_dynamic_scan(Path(apk_path).resolve(), log=log,
+                                                   credentials=credentials or {}).to_dict())
     # Keep the original dynamic status (SUCCESS/PARTIAL/...) and use the web status names for jobs.
     report["dynamic_status"] = report["status"]
     report["status"] = _DYNAMIC_JOB_STATUS.get(report["dynamic_status"], "failed")

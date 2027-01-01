@@ -8,7 +8,7 @@ frida:
   # attach = APKPilot starts the app, then Frida attaches to it.
   mode: spawn
   # File names in backend/dynamic_vuln_scanner/hooks (without .js).
-  hooks: [network, crypto, storage]
+  hooks: [network, apache_network, logging, crypto, storage]
   max_events: 2000
   timeout_seconds: 20
   dedupe_seconds: 2
@@ -34,9 +34,10 @@ apkpilot:
     discover_navigation: true
     discover_all: true
   limits:
-    minutes: 5
-    actions: 40
-    depth: 10
+    minutes: 15
+    actions: 100
+    depth: 15
   manual_interaction:
-    enabled: false
+    # Match APKPilot CLI --explore: allow interaction with emulator checkpoints.
+    enabled: true
     timeout_seconds: 120
