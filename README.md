@@ -22,8 +22,7 @@ backend/   casual_user, core, models, rules, reporting, utils, config, vuln_scan
 api/       Flask blueprint and background jobs
 frontend/  Jinja templates, CSS, JavaScript
 scripts/   scan_apk (CLI), update_rules (import domain and IP lists)
-tests/     unit, API and integration tests
-docs/      design, detection methods, testing, API, status reports
+docs/      design, detection methods, API, setup
 storage/   runtime files
 ```
 
@@ -32,10 +31,11 @@ storage/   runtime files
 - Optional: Android build-tools (`apksigner`) for signature verification.
 
 ## Quick start
+For dynamic scanning or a reproducible installation, start with the [Linux setup guide](docs/linux_setup.md).
+
 The launcher prepares the virtual environment and validates the rules before each command.
 
 ```bash
-./run.sh test
 ./run.sh scan application.apk -o report.json
 ./run.sh web
 ```
@@ -44,9 +44,8 @@ The launcher prepares the virtual environment and validates the rules before eac
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements-dev.txt
+pip install -r requirements.txt
 cp .env.example .env && set -a && source .env && set +a   # optional
-python -m pytest -rs
 ```
 
 ## Command line
@@ -103,53 +102,24 @@ and the score weights are uncalibrated.
 
 ## Dynamic analysis (APKPilot + Frida)
 
-The dynamic analysis module runs an APK on an Android emulator and instruments it at runtime with Frida, using APKPilot to drive the app.
+Follow the complete [Linux setup guide](docs/linux_setup.md) for Python, APKPilot,
+Android SDK tools, emulator setup, Frida, and login credentials. The emulator's
+AVD name does not matter; leave exactly one emulator running.
 
-### One-time setup
+After one-time setup:
 
-1. Create and activate a virtual environment in the repo root:
+```bash
+./start-scan.sh       # prepare and verify the running emulator
+./run.sh web          # http://127.0.0.1:5000
+```
 
-   ```powershell
-   python -m venv .venv
-   .\.venv\Scripts\Activate.ps1
-   ```
+Use `./run.sh doctor` to diagnose readiness without restarting ADB or starting
+Frida. `./run.sh doctor --host-only` checks dependencies without an emulator.
+The [environment baseline](docs/environment-baseline.md) records installed
+versions and the APKPilot revision. `./run.sh setup-locked` installs the pinned
+Linux/Python 3.14 snapshot; it needs internet access to PyPI and the APKPilot repo.
 
-2. Install APKPilot (from its checkout next to this repo) and the dynamic analysis requirements:
-
-   ```powershell
-   pip install -e ..\ApkPilot
-   pip install -r requirements-dynamic.txt
-   ```
-
-3. Push `frida-server` to the emulator once. Download the `frida-server` build that matches your installed Frida version (17.x) and the emulator's CPU architecture (usually `android-x86_64`) from the [Frida releases page](https://github.com/frida/frida/releases), extract it, then run:
-
-   ```powershell
-   adb root
-   adb push frida-server /data/local/tmp/frida-server
-   adb shell chmod 755 /data/local/tmp/frida-server
-   ```
-
-   The emulator must use a system image that allows `adb root` (a "Google APIs" image, not "Google Play").
-
-### Everyday use
-
-1. Start the `Test_Emulator` virtual device in Android Studio.
-2. From the repo root, run the startup script. It activates the venv, adds `platform-tools` to `PATH`, restarts adb as root, and starts `frida-server` if it isn't already running:
-
-   ```powershell
-   .\start-scan.ps1
-   ```
-
-3. Run a scan, either from the command line:
-
-   ```powershell
-   python -m backend.dynamic_vuln_scanner.combined_scan path\to\file.apk
-   ```
-
-   or from the web interface: start it with `python app.py`, open `http://127.0.0.1:5000`, go to
-   **Vulnerability Scanner → Dynamic Analysis**, upload `path\to\file.apk` and wait for the results page.
-   If the emulator or `frida-server` is not ready, the page says so and asks you to run `.\start-scan.ps1`.
-
-### Reports
-
-Scan reports are saved to `storage/dynamic_reports/`.
+Choose **Vulnerability Scanner → Dynamic Analysis** and enter optional login
+credentials on the upload form. Reports go to `storage/dynamic_reports/`.
+The Windows helper `start-scan.ps1` remains available; the maintained setup guide
+and readiness command target Linux.

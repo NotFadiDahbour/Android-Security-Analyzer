@@ -1,2 +1,0 @@
--r requirements.txt
-pytest>=8,<10            # verified with 9.1.1

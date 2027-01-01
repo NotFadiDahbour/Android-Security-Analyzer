@@ -8,8 +8,9 @@ from backend.config.settings import Settings
 from backend.core.exceptions import AnalysisError, MissingDependencyError, ScannerError
 from backend.reporting import casual_report
 
-DYNAMIC_SETUP_HINT = ("Start the Test_Emulator in Android Studio, then run .\\start-scan.ps1 "
-                      "from the project folder and try again.")
+DYNAMIC_SETUP_HINT = ("Start one rooted emulator in Android Studio (any AVD name), then run "
+                      "./start-scan.sh on Linux or .\\start-scan.ps1 on Windows from the project folder. "
+                      "On Linux, ./run.sh doctor explains missing dependencies.")
 
 _DYNAMIC_STAGES = {
     "prepare": 15, "install": 25, "launch": 35, "explore": 55, "collect": 85, "cleanup": 92,
@@ -50,7 +51,7 @@ def check_dynamic_environment() -> str:
         if len(emulators) > 1:
             raise AnalysisError("Several emulators are running ("
                                 + ", ".join(d.serial for d in emulators)
-                                + "). Leave only Test_Emulator running.")
+                                + "). Leave only one emulator running; its AVD name does not matter.")
         device = select_emulator(adb, emulators[0].serial)
         result = adb._run("shell", "pidof", "frida-server", serial=device.serial, check=False)
     except MissingDependencyError as exc:

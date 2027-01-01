@@ -1,0 +1,64 @@
+# Installed environment snapshot, 2027-01-01: Ubuntu 26.04 x86_64, Python 3.14.4.
+# Test-only packages omitted from the recorded snapshot.
+# Includes dynamic dependencies and an immutable APKPilot Git revision.
+# Fresh installation has not yet been verified; see docs/environment-baseline.md.
+adbutils==2.12.0
+alembic==1.20.1
+androguard==4.1.4
+apkInspector==1.4.0
+apkpilot @ git+https://github.com/NotFadiDahbour/ApkPilot.git@2165a55e407c4ea1806ee745bb1ecb13366a3439
+asn1crypto==1.5.1
+asttokens==3.0.2
+blinker==1.9.0
+certifi==2026.11.20
+cffi==2.1.1
+charset-normalizer==3.5.3
+click==8.5.1
+colorama==0.4.6
+cryptography==51.0.1
+dataset==2.0.0
+decorator==5.3.2
+deprecation==2.1.0
+executing==2.3.0
+Flask==3.1.3
+frida==17.32.3
+frida-tools==14.13.2
+idna==3.22
+ipython==9.19.1
+ipython_pygments_lexers==1.2.0
+itsdangerous==2.2.0
+jedi==0.20.2
+Jinja2==3.1.6
+loguru==0.8.0
+lxml==6.2.1
+Mako==1.4.3
+MarkupSafe==3.0.4
+matplotlib-inline==0.2.2
+mutf8==1.1.0
+networkx==3.7
+packaging==26.4
+parso==0.8.8
+pexpect==4.9.0
+pillow==13.0.0
+prompt_toolkit==3.0.53
+psutil==7.2.2
+ptyprocess==0.7.0
+pure_eval==0.2.4
+pycparser==3.12
+pydot==4.0.1
+pyelftools==0.32
+Pygments==2.21.1
+pyparsing==3.3.4
+PyYAML==6.0.5
+requests==2.34.2
+retry2==0.9.5
+SQLAlchemy==2.1.10
+stack-data==0.6.3
+traitlets==5.16.1
+typing_extensions==4.16.0
+uiautomator2==3.17.0
+urllib3==2.8.1
+wcwidth==0.9.7
+websockets==13.1
+Werkzeug==3.1.9
+yara-python==4.5.4

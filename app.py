@@ -84,11 +84,15 @@ def dynamic_hints(report: dict) -> list[list[tuple[str, bool]]]:
 
     if "INSTALL_FAILED_DEPRECATED_SDK_VERSION" in pilot_text:
         add("Install the app once on the emulator with ",
-            ("adb install --bypass-low-target-sdk-block path\\to\\file.apk",),
+            ("adb install --bypass-low-target-sdk-block path/to/file.apk",),
             ", then run the scan again.")
     if "PermissionError" in pilot_text and (pilot.get("failed_step") == "device" or "device failed" in message.lower()):
-        add("Delete ", ("%LOCALAPPDATA%\\Temp\\apkpilot-locks-user",),
-            " from an administrator PowerShell, then run the scanner from a non-administrator terminal.")
+        if os.name == "nt":
+            add("Inspect the ownership of ", ("%LOCALAPPDATA%\\Temp\\apkpilot-locks-user",),
+                " and run the scanner from a non-administrator terminal.")
+        else:
+            add("Inspect the ownership of your APKPilot lock directory under ", ("/tmp",),
+                ". Run the scanner as your normal user, without sudo.")
     all_errors = (frida_text + " " + pilot_text).lower()
     if ("operation was cancelled" in all_errors or "operation was canceled" in all_errors
             or any(word in frida_text.lower() for word in ("timed out", "timeout", "time out"))

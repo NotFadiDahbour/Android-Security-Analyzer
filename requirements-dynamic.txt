@@ -1,4 +1,5 @@
 # Optional dependencies for the dynamic scanner.
-# Install APKPilot in the same environment: pip install -e ..\ApkPilot
+# Install APKPilot from the explicit path/revision in docs/linux_setup.md.
+# For a pinned full environment use requirements-linux-py314.lock.
 frida>=17,<18
 frida-tools>=14,<15
